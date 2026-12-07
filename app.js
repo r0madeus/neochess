@@ -169,44 +169,67 @@
     frame.classList.add("board-shake");
   }
 
-  // Crisp, proportional Staunton-inspired vector silhouettes (32x32 viewBox)
-  var PIECE_SHAPES = {
+  // Sculpted layered Staunton piece artwork (32x32 viewBox)
+  var PIECE_TEMPLATES = {
     K:
-      '<path d="M16 3v4.5M13.8 5.2h4.4"/>' +
-      '<path d="M11 10.5c-2.8 0-4.8 1.9-4.8 4.4 0 1.8 1.1 3.3 2.7 4.2l1.1 3.9h12l1.1-3.9c1.6-.9 2.7-2.4 2.7-4.2 0-2.5-2-4.4-4.8-4.4-1.7 0-3.2.8-5 2.4-1.8-1.6-3.3-2.4-5-2.4z"/>' +
-      '<path d="M9.5 23h13M8.5 26.5h15v2.2h-15z"/>',
+      '<path d="M16 2.8v4.6M13.7 5h4.6" stroke="{trim}" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M10.8 10c-2.9 0-4.9 1.9-4.9 4.5 0 1.9 1.1 3.5 2.8 4.4l1.1 3.4h12.4l1.1-3.4c1.7-.9 2.8-2.5 2.8-4.4 0-2.6-2-4.5-4.9-4.5-1.7 0-3.3.9-5.2 2.6C14.1 10.9 12.5 10 10.8 10z" fill="{body}" stroke="{ink}" stroke-width="1.35" stroke-linejoin="round"/>' +
+      '<path d="M16 12.6c1.9-1.7 3.5-2.6 5.2-2.6 2.1 0 3.7 1.1 4.4 2.8-.6 1.5-1.7 2.8-3.2 3.5l-1.1 3.9H16z" fill="{shade}" opacity="0.55"/>' +
+      '<rect x="9.2" y="22" width="13.6" height="2.2" rx="1" fill="{trim}" stroke="{ink}" stroke-width="1.15"/>' +
+      '<path d="M8 25h16v3.2H8z" fill="{body}" stroke="{ink}" stroke-width="1.3" stroke-linejoin="round"/>' +
+      '<path d="M8.6 26.8h14.8" stroke="{shade}" stroke-width="1.2"/>',
     Q:
-      '<circle cx="6.2" cy="8.5" r="1.5"/><circle cx="11" cy="6.2" r="1.5"/><circle cx="16" cy="5.2" r="1.6"/><circle cx="21" cy="6.2" r="1.5"/><circle cx="25.8" cy="8.5" r="1.5"/>' +
-      '<path d="M7.2 10.2l3.2 9.8h11.2l3.2-9.8-4.3 4.6L16 8.2l-4.5 6.6-4.3-4.6z"/>' +
-      '<path d="M9.5 23h13M8.5 26.5h15v2.2h-15z"/>',
+      '<path d="M7 9.8l3.2 11.4h11.6L25 9.8l-4.4 5L16 7.8l-4.6 7-4.4-5z" fill="{body}" stroke="{ink}" stroke-width="1.35" stroke-linejoin="round"/>' +
+      '<path d="M16 7.8l4.6 7 4.4-5-3.2 11.4H16z" fill="{shade}" opacity="0.5"/>' +
+      '<circle cx="6.2" cy="8.4" r="1.5" fill="{trim}" stroke="{ink}" stroke-width="1"/>' +
+      '<circle cx="11" cy="6.2" r="1.5" fill="{trim}" stroke="{ink}" stroke-width="1"/>' +
+      '<circle cx="16" cy="5.2" r="1.7" fill="{trim}" stroke="{ink}" stroke-width="1"/>' +
+      '<circle cx="21" cy="6.2" r="1.5" fill="{trim}" stroke="{ink}" stroke-width="1"/>' +
+      '<circle cx="25.8" cy="8.4" r="1.5" fill="{trim}" stroke="{ink}" stroke-width="1"/>' +
+      '<rect x="9.4" y="21.6" width="13.2" height="2.2" rx="1" fill="{trim}" stroke="{ink}" stroke-width="1.15"/>' +
+      '<path d="M8 24.8h16v3.4H8z" fill="{body}" stroke="{ink}" stroke-width="1.3" stroke-linejoin="round"/>',
     R:
-      '<path d="M8.5 6h3v2.6h2.7V6h3.6v2.6h2.7V6h3v4.5l-2 1.8v9.2l1.5 1.5H9l1.5-1.5v-9.2l-2-1.8V6z"/>' +
-      '<path d="M10.5 12.3h11M8.5 26.5h15v2.2h-15z"/>',
+      '<path d="M8.6 5.6h3v2.7h2.6V5.6h3.6v2.7h2.6V5.6h3v4.7l-2.1 1.9v9.4h-10.6v-9.4L8.6 10.3V5.6z" fill="{body}" stroke="{ink}" stroke-width="1.35" stroke-linejoin="round"/>' +
+      '<path d="M16 8.3h1.8V5.6h2.6v2.7h3v2l-2.1 1.9v9.4H16z" fill="{shade}" opacity="0.45"/>' +
+      '<path d="M10.7 12.2h10.6" stroke="{ink}" stroke-width="1.2"/>' +
+      '<rect x="9.4" y="21.6" width="13.2" height="2.2" rx="1" fill="{trim}" stroke="{ink}" stroke-width="1.15"/>' +
+      '<path d="M8 24.8h16v3.4H8z" fill="{body}" stroke="{ink}" stroke-width="1.3" stroke-linejoin="round"/>',
     B:
-      '<circle cx="16" cy="5.5" r="1.7"/>' +
-      '<path d="M16 7.8c-3.8 2.3-5.6 5.6-4.6 9.6l-.9 4.1h11l-.9-4.1c1-4-0.8-7.3-4.6-9.6z"/>' +
-      '<path d="M13.6 13.5l4.8 4.4M18.4 13.5l-4.8 4.4" fill="none"/>' +
-      '<path d="M9.5 23h13M8.5 26.5h15v2.2h-15z"/>',
+      '<circle cx="16" cy="5.4" r="1.8" fill="{trim}" stroke="{ink}" stroke-width="1.1"/>' +
+      '<path d="M16 7.6c-4 2.4-5.8 5.8-4.7 10l-.8 3.9h11l-.8-3.9c1.1-4.2-.7-7.6-4.7-10z" fill="{body}" stroke="{ink}" stroke-width="1.35" stroke-linejoin="round"/>' +
+      '<path d="M16 7.6c4 2.4 5.8 5.8 4.7 10l.8 3.9H16z" fill="{shade}" opacity="0.48"/>' +
+      '<path d="M13.8 13.8l4.4-4.2" stroke="{trim}" stroke-width="1.8" stroke-linecap="round"/>' +
+      '<rect x="9.6" y="21.6" width="12.8" height="2.2" rx="1" fill="{trim}" stroke="{ink}" stroke-width="1.15"/>' +
+      '<path d="M8.2 24.8h15.6v3.4H8.2z" fill="{body}" stroke="{ink}" stroke-width="1.3" stroke-linejoin="round"/>',
     N:
-      '<path d="M10.5 23h12.5v-2.8c0-4.2-2.2-7.4-4.7-9.8l2-2.2-2.9-2.8-5.4 1.8-4.6 5.2 2.4 2.4 3.5-1.4c.2 2.5-2.8 5.2-2.8 9.6z"/>' +
-      '<circle cx="13.2" cy="10.2" r="0.9"/>' +
-      '<path d="M8.5 26.5h15v2.2h-15z"/>',
+      '<path d="M10.4 21.8h12.2v-2.4c0-4.3-2.2-7.6-4.6-10l2-2.2-2.8-2.7-5.5 1.8-4.6 5.2 2.4 2.4 3.6-1.4c.2 2.4-2.7 4.9-2.7 9.3z" fill="{body}" stroke="{ink}" stroke-width="1.35" stroke-linejoin="round"/>' +
+      '<path d="M17.4 9.9c2 2.2 3.4 5 3.6 9.5h1.6c0-4.3-2.2-7.6-4.6-10z" fill="{shade}" opacity="0.55"/>' +
+      '<circle cx="13.2" cy="9.9" r="1.05" fill="{trim}"/>' +
+      '<rect x="9.4" y="21.8" width="13.2" height="2.1" rx="1" fill="{trim}" stroke="{ink}" stroke-width="1.15"/>' +
+      '<path d="M8 24.9h16v3.3H8z" fill="{body}" stroke="{ink}" stroke-width="1.3" stroke-linejoin="round"/>',
     P:
-      '<circle cx="16" cy="9.5" r="3.6"/>' +
-      '<path d="M13 13.6h6l2.4 9.4H10.6L13 13.6z"/>' +
-      '<path d="M9 26.5h14v2.2H9z"/>'
+      '<circle cx="16" cy="9.2" r="3.8" fill="{body}" stroke="{ink}" stroke-width="1.35"/>' +
+      '<path d="M16 5.4a3.8 3.8 0 0 1 0 7.6z" fill="{shade}" opacity="0.45"/>' +
+      '<rect x="11.8" y="12.8" width="8.4" height="1.9" rx="0.9" fill="{trim}" stroke="{ink}" stroke-width="1.1"/>' +
+      '<path d="M12.8 14.8h6.4l2.3 7H10.5l2.3-7z" fill="{body}" stroke="{ink}" stroke-width="1.35" stroke-linejoin="round"/>' +
+      '<rect x="9.6" y="21.8" width="12.8" height="2.1" rx="1" fill="{trim}" stroke="{ink}" stroke-width="1.1"/>' +
+      '<path d="M8.6 24.9h14.8v3.2H8.6z" fill="{body}" stroke="{ink}" stroke-width="1.3" stroke-linejoin="round"/>'
   };
 
   function createPieceSvg(type, color) {
-    var fill = color === E.WHITE ? "#F3EAD3" : "#1B1C20";
-    var stroke = color === E.WHITE ? "#181A18" : "#CBB894";
+    var isWhite = color === E.WHITE;
+    var body = isWhite ? "#F7EED8" : "#222724";
+    var shade = isWhite ? "#D6C197" : "#111512";
+    var trim = isWhite ? "#C48E3F" : "#D4A359";
+    var ink = isWhite ? "#231D15" : "#C9B78E";
+    var svgBody = (PIECE_TEMPLATES[type] || "")
+      .split("{body}").join(body)
+      .split("{shade}").join(shade)
+      .split("{trim}").join(trim)
+      .split("{ink}").join(ink);
     return (
-      '<svg class="piece-svg" viewBox="0 0 32 32" fill="' +
-      fill +
-      '" stroke="' +
-      stroke +
-      '" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      PIECE_SHAPES[type] +
+      '<svg class="piece-svg" viewBox="0 0 32 32" aria-hidden="true">' +
+      svgBody +
       "</svg>"
     );
   }
