@@ -53,11 +53,13 @@ body {
 
 .app-shell {
   max-width: 1020px;
+  width: 100%;
   margin: 0 auto;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  overflow-x: hidden;
 }
 
 .topbar {
@@ -203,10 +205,16 @@ button:focus-visible {
   }
 }
 
-.board-column {
+.board-column,
+.side-column {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.side-column {
+  gap: 12px;
 }
 
 .status-bar {
@@ -227,8 +235,15 @@ button:focus-visible {
   border-radius: var(--r-sm);
   padding: 6px 12px;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.mutation-bar .muted-text {
+  min-width: 0;
+  flex: 1 1 200px;
 }
 
 .phase-pill {
@@ -296,6 +311,7 @@ button:focus-visible {
   grid-template-rows: repeat(6, 1fr);
   aspect-ratio: 1 / 1;
   border: 1px solid var(--border);
+  touch-action: none;
 }
 
 .square {
@@ -613,6 +629,7 @@ button:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
+  touch-action: none;
 }
 
 .tray-piece.selected {
@@ -694,8 +711,74 @@ button:focus-visible {
   background: rgba(255, 255, 255, 0.02);
 }
 
+.drag-ghost {
+  position: fixed;
+  width: 56px;
+  height: 56px;
+  pointer-events: none;
+  z-index: 9999;
+  transform: translate(-50%, -50%) scale(1.12);
+  opacity: 0.92;
+}
+
+.btn-ghost.active-daily {
+  border-color: var(--status-ok);
+  color: var(--status-ok);
+}
+
+@media (max-width: 560px) {
+  .app-shell {
+    padding: 8px 8px calc(14px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .topbar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .brand h1 {
+    font-size: 16px;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    gap: 6px;
+    justify-content: space-between;
+  }
+
+  .mode-switch {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .mode-switch button {
+    padding: 6px 4px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .seed-box {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  button {
+    min-height: 36px;
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+
+  .tray-piece {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }

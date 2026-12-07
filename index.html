@@ -2,8 +2,11 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090B" />
   <title>NeoChess</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -18,13 +21,15 @@
       </div>
       <div class="topbar-actions">
         <div class="mode-switch" role="group">
-          <button type="button" id="modeHotseatBtn" class="active">Aynı Cihaz</button>
+          <button type="button" id="modeAiBtn" class="active">Yapay Zeka</button>
+          <button type="button" id="modeHotseatBtn">Aynı Cihaz</button>
           <button type="button" id="modeOnlineBtn">Online PvP</button>
         </div>
         <div class="seed-box" title="Seed">
           <span class="kicker" id="seedLabel">TOHUM</span>
           <code id="seedValue" class="mono">0</code>
         </div>
+        <button type="button" class="btn-ghost" id="dailyBtn">Günlük</button>
         <button type="button" class="btn-ghost" id="soundBtn">SES: AÇIK</button>
         <button type="button" class="btn-ghost" id="helpBtn" title="How to play">?</button>
         <button type="button" class="btn-ghost" id="langBtn">EN</button>
@@ -187,6 +192,7 @@
 
   <script src="i18n.js"></script>
   <script src="engine.js"></script>
+  <script src="ai.js"></script>
   <script src="p2p.js"></script>
   <script src="app.js"></script>
 </body>

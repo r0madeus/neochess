@@ -8,6 +8,7 @@
   <pre id="results"></pre>
   <script src="i18n.js"></script>
   <script src="engine.js"></script>
+  <script src="ai.js"></script>
   <script src="p2p.js"></script>
   <script>
     (function () {
@@ -205,6 +206,33 @@
       assert(checkers.length === 1 && checkers[0].r === 1 && checkers[0].c === 2, "getCheckers locates checking piece");
       var bal = E.getMaterialBalance(mVec.board);
       assert(bal.diff === -5, "getMaterialBalance computes material difference");
+
+      // 15. Daily seed determinism & setup swap
+      var d1 = E.getDailySeed(new Date(2026, 11, 7));
+      var d2 = E.getDailySeed(new Date(2026, 11, 7));
+      var d3 = E.getDailySeed(new Date(2026, 11, 8));
+      assert(d1 === d2 && d1 !== d3, "Daily seed is deterministic per calendar date");
+
+      var mSwapSetup = E.createMatch(300);
+      mSwapSetup.setupBoards.w[5][0] = { color: "w", type: "K" };
+      mSwapSetup.setupBoards.w[5][1] = { color: "w", type: "R" };
+      assert(E.swapSetupPieces(mSwapSetup, "w", 5, 0, 5, 1) &&
+        mSwapSetup.setupBoards.w[5][0].type === "R" &&
+        mSwapSetup.setupBoards.w[5][1].type === "K",
+        "swapSetupPieces swaps two placed setup pieces");
+
+      // 16. Local AI blind setup & move selection
+      var AI = window.NeoChessAI;
+      var mAi = E.createMatch(301);
+      E.autoFillSetup(mAi, "w", 1);
+      E.confirmSetup(mAi, "w");
+      AI.setupBlindArmy(mAi, "b");
+      var aiValid = E.validateSetup(mAi, "b");
+      assert(aiValid.ok, "AI generates valid blind setup");
+      E.confirmSetup(mAi, "b");
+      mAi.turn = "b";
+      var aiAction = AI.chooseAction(mAi);
+      assert(Boolean(aiAction && (aiAction.kind === "move" || aiAction.kind === "deploy")), "AI picks a legal action");
 
       document.getElementById("results").textContent =
         "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");

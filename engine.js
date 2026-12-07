@@ -508,6 +508,29 @@
     return true;
   }
 
+  function getDailySeed(dateObj) {
+    var d = dateObj || new Date();
+    var num = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    return ((num * 2654435761) ^ 0x9e3779b9) >>> 0;
+  }
+
+  function getDailyDateKey(dateObj) {
+    var d = dateObj || new Date();
+    var m = ("0" + (d.getMonth() + 1)).slice(-2);
+    var day = ("0" + d.getDate()).slice(-2);
+    return String(d.getFullYear()) + "-" + m + "-" + day;
+  }
+
+  function swapSetupPieces(state, color, r1, c1, r2, c2) {
+    if (!isSetupRow(color, r1) || !isSetupRow(color, r2)) return false;
+    var sb = state.setupBoards[color];
+    if (!sb[r1][c1] || !sb[r2][c2]) return false;
+    var tmp = sb[r1][c1];
+    sb[r1][c1] = sb[r2][c2];
+    sb[r2][c2] = tmp;
+    return true;
+  }
+
   function removeSetupPiece(state, color, r, c) {
     if (!isSetupRow(color, r)) return false;
     var sb = state.setupBoards[color];
@@ -750,9 +773,14 @@
     isDeployRow: isDeployRow,
     isInCheck: isInCheck,
     findKing: findKing,
+    cloneBoard: cloneBoard,
+    applyBoardMove: applyBoardMove,
     getCheckers: getCheckers,
     getMaterialBalance: getMaterialBalance,
     createMatch: createMatch,
+    getDailySeed: getDailySeed,
+    getDailyDateKey: getDailyDateKey,
+    swapSetupPieces: swapSetupPieces,
     placeSetupPiece: placeSetupPiece,
     removeSetupPiece: removeSetupPiece,
     autoFillSetup: autoFillSetup,

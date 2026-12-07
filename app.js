@@ -7,10 +7,13 @@
   "use strict";
 
   var E = global.NeoChessEngine;
+  var AI = global.NeoChessAI;
   var i18n = global.NeoChessI18n.createI18n("tr");
 
   var state = E.createMatch();
-  var playMode = "hotseat"; // "hotseat" | "online"
+  var playMode = "vs_ai"; // "vs_ai" | "hotseat" | "online"
+  var isDailyMatch = false;
+  var aiTimer = null;
   var myOnlineColor = null; // "w" | "b"
   var onlineReady = { w: false, b: false };
   var onlineCommits = { w: null, b: null };
@@ -30,7 +33,9 @@
   var lastMoveSquares = null; // { fromR, fromC, toR, toC }
   var pendingAnim = null; // { kind: "slide"|"pop"|"pulse", fromR, fromC, toR, toC }
   var errorKey = null;
-  var dragPayload = null; // { kind: "setup"|"board"|"reserve", index?, r?, c? }
+  var dragPayload = null; // { kind: "setup"|"setupBoard"|"board"|"reserve", index?, r?, c? }
+  var activeDrag = null;
+  var suppressClickUntil = 0;
 
   var audioCtx = null;
 
@@ -302,6 +307,169 @@
     }
   });
 
+  function isDailyCleared() {
+    try {
+      return Boolean(global.localStorage.getItem("neochess_daily_" + E.getDailyDateKey()));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function markDailyClearedIfWon() {
+    if (isDailyMatch && state.phase === "over" && state.winner === E.WHITE) {
+      try {
+        global.localStorage.setItem("neochess_daily_" + E.getDailyDateKey(), "1");
+      } catch (e) {}
+    }
+  }
+
+  function cancelAiTurn() {
+    if (aiTimer) {
+      clearTimeout(aiTimer);
+      aiTimer = null;
+    }
+  }
+
+  function scheduleAiTurn() {
+    cancelAiTurn();
+    if (playMode !== "vs_ai" || state.phase !== "play" || state.turn !== E.BLACK) return;
+    aiTimer = setTimeout(function () {
+      aiTimer = null;
+      if (playMode !== "vs_ai" || state.phase !== "play" || state.turn !== E.BLACK) return;
+      var action = AI.chooseAction(state);
+      if (!action) return;
+      if (action.kind === "move") {
+        commitMove(action.move, action.transform);
+      } else if (action.kind === "deploy") {
+        commitDeploy(action.deploy.reserveIndex, action.deploy.toR, action.deploy.toC);
+      }
+    }, 280);
+  }
+
+  function clearDragVisuals() {
+    if (activeDrag && activeDrag.ghost && activeDrag.ghost.parentNode) {
+      activeDrag.ghost.parentNode.removeChild(activeDrag.ghost);
+    }
+    var hovered = document.querySelectorAll(".square.drag-over");
+    for (var i = 0; i < hovered.length; i++) {
+      hovered[i].classList.remove("drag-over");
+    }
+    activeDrag = null;
+  }
+
+  function highlightLegalTargetsInPlace(payload) {
+    var cells = document.querySelectorAll("#board .square");
+    for (var i = 0; i < cells.length; i++) {
+      cells[i].classList.remove("legal-target", "legal-capture", "legal-special", "selected");
+    }
+
+    if (payload.kind === "board") {
+      var moves = E.getLegalBoardMoves(state.board, state.turn, state).filter(function (m) {
+        return m.fromR === payload.r && m.fromC === payload.c;
+      });
+      for (var j = 0; j < cells.length; j++) {
+        var r = Number(cells[j].getAttribute("data-r"));
+        var c = Number(cells[j].getAttribute("data-c"));
+        if (r === payload.r && c === payload.c) cells[j].classList.add("selected");
+        var matched = moves.find(function (m) { return m.toR === r && m.toC === c; });
+        if (matched) {
+          if (matched.merge || matched.swap) cells[j].classList.add("legal-special");
+          else cells[j].classList.add(state.board[r][c] ? "legal-capture" : "legal-target");
+        }
+      }
+    } else if (payload.kind === "reserve") {
+      var deploys = E.getLegalDeploys(
+        state.board,
+        state.turn,
+        state.reserves[state.turn],
+        state.mutation
+      ).filter(function (d) { return d.reserveIndex === payload.index; });
+      for (var k = 0; k < cells.length; k++) {
+        var dr = Number(cells[k].getAttribute("data-r"));
+        var dc = Number(cells[k].getAttribute("data-c"));
+        if (deploys.some(function (d) { return d.toR === dr && d.toC === dc; })) {
+          cells[k].classList.add("legal-target");
+        }
+      }
+    }
+  }
+
+  function attachPointerDrag(elem, payloadFactory, pieceHtmlFactory) {
+    elem.addEventListener("pointerdown", function (ev) {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      var payload = payloadFactory();
+      if (!payload) return;
+      clearDragVisuals();
+      activeDrag = {
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        dragging: false,
+        payload: payload,
+        pieceHtml: pieceHtmlFactory(),
+        ghost: null
+      };
+    });
+  }
+
+  document.addEventListener("pointermove", function (ev) {
+    if (!activeDrag || ev.pointerId !== activeDrag.pointerId) return;
+    var dx = ev.clientX - activeDrag.startX;
+    var dy = ev.clientY - activeDrag.startY;
+    if (!activeDrag.dragging && Math.hypot(dx, dy) > 6) {
+      activeDrag.dragging = true;
+      dragPayload = activeDrag.payload;
+      var ghost = document.createElement("div");
+      ghost.className = "drag-ghost";
+      ghost.innerHTML = activeDrag.pieceHtml;
+      document.body.appendChild(ghost);
+      activeDrag.ghost = ghost;
+      if (activeDrag.payload.kind === "board") {
+        selectedBoardSq = { r: activeDrag.payload.r, c: activeDrag.payload.c };
+        selectedReserveIndex = null;
+        highlightLegalTargetsInPlace(activeDrag.payload);
+      } else if (activeDrag.payload.kind === "reserve") {
+        selectedBoardSq = null;
+        selectedReserveIndex = activeDrag.payload.index;
+        highlightLegalTargetsInPlace(activeDrag.payload);
+      }
+    }
+    if (!activeDrag.dragging || !activeDrag.ghost) return;
+    activeDrag.ghost.style.left = String(ev.clientX) + "px";
+    activeDrag.ghost.style.top = String(ev.clientY) + "px";
+
+    var hovered = document.querySelectorAll(".square.drag-over");
+    for (var i = 0; i < hovered.length; i++) hovered[i].classList.remove("drag-over");
+    var under = document.elementFromPoint(ev.clientX, ev.clientY);
+    var sq = under && under.closest ? under.closest(".square") : null;
+    if (sq) sq.classList.add("drag-over");
+  });
+
+  function finishPointerDrag(ev) {
+    if (!activeDrag || ev.pointerId !== activeDrag.pointerId) return;
+    var wasDragging = activeDrag.dragging;
+    clearDragVisuals();
+    if (!wasDragging) return;
+    suppressClickUntil = Date.now() + 250;
+    var under = document.elementFromPoint(ev.clientX, ev.clientY);
+    var sq = under && under.closest ? under.closest(".square") : null;
+    if (sq) {
+      var r = Number(sq.getAttribute("data-r"));
+      var c = Number(sq.getAttribute("data-c"));
+      onSquareDrop(r, c);
+    } else {
+      dragPayload = null;
+      render();
+    }
+  }
+
+  document.addEventListener("pointerup", finishPointerDrag);
+  document.addEventListener("pointercancel", function (ev) {
+    if (!activeDrag || ev.pointerId !== activeDrag.pointerId) return;
+    clearDragVisuals();
+    dragPayload = null;
+  });
+
   function renderTopbar() {
     el("appTitle").textContent = i18n.t("appTitle");
     el("appSubtitle").textContent = i18n.t("appSubtitle");
@@ -310,9 +478,15 @@
     el("langBtn").textContent = i18n.t("langToggle");
     el("soundBtn").textContent = soundEnabled ? i18n.t("soundOn") : i18n.t("soundOff");
     el("newMatchBtn").textContent = i18n.t("newMatch");
+    el("modeAiBtn").textContent = i18n.t("modeVsAI");
     el("modeHotseatBtn").textContent = i18n.t("modeHotseat");
     el("modeOnlineBtn").textContent = i18n.t("modeOnline");
 
+    var dailyCleared = isDailyCleared();
+    el("dailyBtn").textContent = dailyCleared ? i18n.t("dailyDone") : i18n.t("dailyBtn");
+    el("dailyBtn").classList.toggle("active-daily", isDailyMatch || dailyCleared);
+
+    el("modeAiBtn").classList.toggle("active", playMode === "vs_ai");
     el("modeHotseatBtn").classList.toggle("active", playMode === "hotseat");
     el("modeOnlineBtn").classList.toggle("active", playMode === "online");
     el("recDot").classList.toggle("connected", playMode === "online" && p2p.isConnected());
@@ -352,7 +526,9 @@
     } else if (state.phase === "play") {
       phaseEl.textContent = i18n.t("phasePlay");
       var baseTurn = state.turn === E.WHITE ? i18n.t("turnWhite") : i18n.t("turnBlack");
-      if (playMode === "online" && myOnlineColor && state.turn !== myOnlineColor) {
+      if (playMode === "vs_ai" && state.turn === E.BLACK) {
+        turnEl.textContent = i18n.t("aiThinking");
+      } else if (playMode === "online" && myOnlineColor && state.turn !== myOnlineColor) {
         turnEl.textContent = i18n.t("waitingOpponentMove");
       } else {
         turnEl.textContent = baseTurn;
@@ -377,6 +553,11 @@
   }
 
   function canInteractBoard() {
+    if (playMode === "vs_ai") {
+      if (state.phase === "setup_w") return true;
+      if (state.phase === "play") return state.turn === E.WHITE;
+      return false;
+    }
     if (playMode === "online") {
       if (state.phase === "setup_online") return !onlineWaiting && Boolean(myOnlineColor);
       if (state.phase === "play") return p2p.isConnected() && state.turn === myOnlineColor;
@@ -421,6 +602,8 @@
         var isLight = (r + c) % 2 === 0;
         sq.className = "square " + (isLight ? "light" : "dark");
         sq.setAttribute("role", "gridcell");
+        sq.setAttribute("data-r", String(r));
+        sq.setAttribute("data-c", String(c));
 
         if (setupColor && E.isSetupRow(setupColor, r)) {
           sq.classList.add("setup-zone");
@@ -496,19 +679,19 @@
               (state.phase === "play" && piece.color === state.turn));
 
           if (isDraggable) {
-            wrap.draggable = true;
-            (function (row, col, isSetup) {
-              wrap.addEventListener("dragstart", function (ev) {
-                dragPayload = isSetup
-                  ? { kind: "setupBoard", r: row, c: col }
-                  : { kind: "board", r: row, c: col };
-                if (!isSetup) {
-                  selectedBoardSq = { r: row, c: col };
-                  selectedReserveIndex = null;
+            (function (row, col, isSetup, pType, pColor) {
+              attachPointerDrag(
+                wrap,
+                function () {
+                  return isSetup
+                    ? { kind: "setupBoard", r: row, c: col }
+                    : { kind: "board", r: row, c: col };
+                },
+                function () {
+                  return createPieceSvg(pType, pColor);
                 }
-                if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
-              });
-            })(r, c, Boolean(setupColor));
+              );
+            })(r, c, Boolean(setupColor), piece.type, piece.color);
           }
           sq.appendChild(wrap);
         }
@@ -528,20 +711,8 @@
 
         (function (row, col, cellEl) {
           cellEl.addEventListener("click", function () {
+            if (Date.now() < suppressClickUntil) return;
             onSquareClick(row, col);
-          });
-          cellEl.addEventListener("dragover", function (ev) {
-            if (!dragPayload) return;
-            ev.preventDefault();
-            cellEl.classList.add("drag-over");
-          });
-          cellEl.addEventListener("dragleave", function () {
-            cellEl.classList.remove("drag-over");
-          });
-          cellEl.addEventListener("drop", function (ev) {
-            ev.preventDefault();
-            cellEl.classList.remove("drag-over");
-            onSquareDrop(row, col);
           });
         })(r, c, sq);
 
@@ -673,13 +844,15 @@
           btn.className = "tray-piece" + (selectedSetupIndex === idx ? " selected" : "");
           btn.innerHTML = createPieceSvg(type, activeSetup);
           btn.title = i18n.t("piece" + type);
-          btn.draggable = !onlineWaiting;
-          btn.addEventListener("dragstart", function () {
-            dragPayload = { kind: "setup", index: idx };
-            selectedSetupIndex = idx;
-          });
+          if (!onlineWaiting) {
+            attachPointerDrag(
+              btn,
+              function () { return { kind: "setup", index: idx }; },
+              function () { return createPieceSvg(type, activeSetup); }
+            );
+          }
           btn.addEventListener("click", function () {
-            if (onlineWaiting) return;
+            if (Date.now() < suppressClickUntil || onlineWaiting) return;
             selectedSetupIndex = selectedSetupIndex === idx ? null : idx;
             errorKey = null;
             render();
@@ -695,6 +868,8 @@
       el("confirmSetupBtn").textContent =
         playMode === "online"
           ? i18n.t("confirmOnlineSetup")
+          : playMode === "vs_ai"
+          ? i18n.t("confirmAiSetup")
           : activeSetup === E.WHITE
           ? i18n.t("confirmWhiteSetup")
           : i18n.t("confirmBlackSetup");
@@ -743,14 +918,15 @@
           rBtn.className = "tray-piece" + (selectedReserveIndex === idx ? " selected" : "");
           rBtn.innerHTML = createPieceSvg(type, viewColor);
           rBtn.title = i18n.t("piece" + type);
-          rBtn.draggable = canInteractBoard();
-          rBtn.addEventListener("dragstart", function () {
-            dragPayload = { kind: "reserve", index: idx };
-            selectedBoardSq = null;
-            selectedReserveIndex = idx;
-          });
+          if (canInteractBoard() && state.phase === "play") {
+            attachPointerDrag(
+              rBtn,
+              function () { return { kind: "reserve", index: idx }; },
+              function () { return createPieceSvg(type, viewColor); }
+            );
+          }
           rBtn.addEventListener("click", function () {
-            if (!canInteractBoard() || state.phase !== "play") return;
+            if (Date.now() < suppressClickUntil || !canInteractBoard() || state.phase !== "play") return;
             selectedBoardSq = null;
             selectedReserveIndex = selectedReserveIndex === idx ? null : idx;
             render();
@@ -904,8 +1080,10 @@
         ? "capture"
         : "move";
     playSfx(sfxKind);
+    markDailyClearedIfWon();
     clearSelection();
     render();
+    scheduleAiTurn();
     return true;
   }
 
@@ -923,8 +1101,10 @@
         ? "check"
         : "move";
     playSfx(sfxKind);
+    markDailyClearedIfWon();
     clearSelection();
     render();
+    scheduleAiTurn();
     return true;
   }
 
@@ -964,11 +1144,17 @@
           selectedSetupIndex = state.unplaced[setupColor].length > 0 ? 0 : null;
           render();
         }
-      } else if (payload.kind === "setupBoard" && !state.setupBoards[setupColor][r][c]) {
-        var moved = state.setupBoards[setupColor][payload.r][payload.c];
-        if (moved) {
-          state.setupBoards[setupColor][payload.r][payload.c] = null;
-          state.setupBoards[setupColor][r][c] = moved;
+      } else if (payload.kind === "setupBoard") {
+        if (payload.r === r && payload.c === c) return;
+        if (!state.setupBoards[setupColor][r][c]) {
+          var moved = state.setupBoards[setupColor][payload.r][payload.c];
+          if (moved) {
+            state.setupBoards[setupColor][payload.r][payload.c] = null;
+            state.setupBoards[setupColor][r][c] = moved;
+            playSfx("move");
+            render();
+          }
+        } else if (E.swapSetupPieces(state, setupColor, payload.r, payload.c, r, c)) {
           playSfx("move");
           render();
         }
@@ -1040,8 +1226,10 @@
   }
 
   // Controls
-  el("modeHotseatBtn").addEventListener("click", function () {
-    playMode = "hotseat";
+  el("modeAiBtn").addEventListener("click", function () {
+    cancelAiTurn();
+    playMode = "vs_ai";
+    isDailyMatch = false;
     p2p.cleanup();
     p2pStatusKey = "p2pIdle";
     myOnlineColor = null;
@@ -1049,17 +1237,57 @@
     state = E.createMatch();
     lastMoveSquares = null;
     pendingChoice = null;
+    pendingAnim = null;
+    clearSelection();
+    selectedSetupIndex = 0;
+    render();
+  });
+
+  el("modeHotseatBtn").addEventListener("click", function () {
+    cancelAiTurn();
+    playMode = "hotseat";
+    isDailyMatch = false;
+    p2p.cleanup();
+    p2pStatusKey = "p2pIdle";
+    myOnlineColor = null;
+    onlineWaiting = false;
+    state = E.createMatch();
+    lastMoveSquares = null;
+    pendingChoice = null;
+    pendingAnim = null;
     clearSelection();
     selectedSetupIndex = 0;
     render();
   });
 
   el("modeOnlineBtn").addEventListener("click", function () {
+    cancelAiTurn();
     playMode = "online";
+    isDailyMatch = false;
     state = E.createMatch();
     lastMoveSquares = null;
     pendingChoice = null;
+    pendingAnim = null;
     clearSelection();
+    render();
+  });
+
+  el("dailyBtn").addEventListener("click", function () {
+    cancelAiTurn();
+    if (playMode === "online") {
+      p2p.cleanup();
+      p2pStatusKey = "p2pIdle";
+      myOnlineColor = null;
+      onlineWaiting = false;
+      playMode = "vs_ai";
+    }
+    isDailyMatch = true;
+    state = E.createMatch(E.getDailySeed());
+    pendingChoice = null;
+    lastMoveSquares = null;
+    pendingAnim = null;
+    clearSelection();
+    selectedSetupIndex = 0;
     render();
   });
 
@@ -1134,10 +1362,14 @@
   wireCopy("copyReplyBtn", "guestReplyOut");
 
   el("newMatchBtn").addEventListener("click", function () {
+    cancelAiTurn();
+    isDailyMatch = false;
     if (playMode === "online" && p2p.isConnected()) {
       state = E.createMatch();
       state.phase = "setup_online";
       onlineReady = { w: false, b: false };
+      onlineCommits = { w: null, b: null };
+      pendingMyReveal = null;
       onlineWaiting = false;
       p2p.send({ type: "rematch", seed: state.seed });
     } else {
@@ -1145,6 +1377,7 @@
     }
     pendingChoice = null;
     lastMoveSquares = null;
+    pendingAnim = null;
     clearSelection();
     selectedSetupIndex = 0;
     render();
@@ -1169,6 +1402,8 @@
   });
 
   function startRematch(keepSameSeed) {
+    cancelAiTurn();
+    if (!keepSameSeed) isDailyMatch = false;
     var nextSeed = keepSameSeed ? state.seed : undefined;
     if (playMode === "online" && p2p.isConnected()) {
       state = E.createMatch(nextSeed);
@@ -1272,6 +1507,22 @@
       } else {
         render();
       }
+      return;
+    }
+
+    if (playMode === "vs_ai" && color === E.WHITE) {
+      var aiCheck = E.validateSetup(state, color);
+      if (!aiCheck.ok) {
+        errorKey = aiCheck.error;
+        render();
+        return;
+      }
+      E.confirmSetup(state, E.WHITE);
+      AI.setupBlindArmy(state, E.BLACK);
+      E.confirmSetup(state, E.BLACK);
+      clearSelection();
+      render();
+      scheduleAiTurn();
       return;
     }
 
