@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>NeoChess Engine Tests</title>
+</head>
+<body>
+  <pre id="results"></pre>
+  <script src="i18n.js"></script>
+  <script src="engine.js"></script>
+  <script>
+    (function () {
+      var E = window.NeoChessEngine;
+      var I = window.NeoChessI18n;
+      var passed = 0;
+      var failed = 0;
+      var logs = [];
+
+      function assert(cond, name) {
+        if (cond) {
+          passed++;
+          logs.push("PASS: " + name);
+        } else {
+          failed++;
+          logs.push("FAIL: " + name);
+        }
+      }
+
+      // 1. Mirrored deck determinism and invariants
+      var m1 = E.createMatch(12345);
+      var m2 = E.createMatch(12345);
+      assert(m1.deck.length === 8, "Deck has 8 pieces");
+      assert(m1.deck.indexOf("K") !== -1, "Deck includes King");
+      assert(JSON.stringify(m1.deck) === JSON.stringify(m2.deck), "Same seed produces identical deck");
+      assert(JSON.stringify(m1.unplaced.w) === JSON.stringify(m1.unplaced.b), "White and Black get mirrored decks");
+
+      // 2. Setup validation: missing King
+      var mVal = E.createMatch(99);
+      // Place 6 non-king pieces, leaving King unplaced
+      for (var k = 0; k < 6; k++) {
+        var nonKingIdx = mVal.unplaced.w.findIndex(function (t) { return t !== "K"; });
+        E.placeSetupPiece(mVal, E.WHITE, nonKingIdx, 5, k);
+      }
+      var resNoKing = E.confirmSetup(mVal, E.WHITE);
+      assert(!resNoKing.ok && resNoKing.error === "kingRequired", "Rejects setup without King");
+
+      // 3. Setup validation: max 2 reserve
+      E.clearSetup(mVal, E.WHITE);
+      var kingIdx = mVal.unplaced.w.indexOf("K");
+      E.placeSetupPiece(mVal, E.WHITE, kingIdx, 5, 0);
+      var resTooMany = E.confirmSetup(mVal, E.WHITE);
+      assert(!resTooMany.ok && resTooMany.error === "maxReserveError", "Rejects setup with >2 reserve pieces");
+
+      // 4. Full setup flow & reveal check handling
+      var mFlow = E.createMatch(42);
+      E.autoFillSetup(mFlow, E.WHITE, 1);
+      var wConf = E.confirmSetup(mFlow, E.WHITE);
+      assert(wConf.ok && mFlow.phase === "privacy", "White setup transitions to privacy phase");
+      mFlow.phase = "setup_b";
+      E.autoFillSetup(mFlow, E.BLACK, 1);
+      var bConf = E.confirmSetup(mFlow, E.BLACK);
+      assert(bConf.ok && mFlow.phase === "play", "Black setup transitions to play phase");
+      assert(mFlow.reserves.w.length === 1 && mFlow.reserves.b.length === 1, "Reserves preserved after setup");
+
+      // 5. Reveal check note: Black in check at reveal gets first move
+      var mRev = E.createMatch(7);
+      mRev.setupBoards.w[4][0] = { color: "w", type: "R" };
+      mRev.setupBoards.w[5][5] = { color: "w", type: "K" };
+      mRev.setupBoards.b[0][0] = { color: "b", type: "K" };
+      mRev.unplaced.w = [];
+      mRev.unplaced.b = [];
+      E.confirmSetup(mRev, E.WHITE);
+      E.confirmSetup(mRev, E.BLACK);
+      assert(mRev.turn === "b" && mRev.revealCheckNote === true, "Black moves first if in check on reveal");
+
+      // 6. Reserve deploy rules (cannot leave king in check, can block check)
+      var mDep = E.createMatch(10);
+      mDep.phase = "play";
+      mDep.turn = "w";
+      mDep.board[5][0] = { color: "w", type: "K" };
+      mDep.board[0][0] = { color: "b", type: "R" };
+      mDep.board[0][5] = { color: "b", type: "K" };
+      mDep.reserves.w = ["N"];
+      mDep.reserves.b = [];
+      var failDeploy = E.executeDeploy(mDep, 0, 5, 1); // does not block check on col 0
+      assert(!failDeploy, "Deploy fails if it leaves King in check");
+      var passDeploy = E.executeDeploy(mDep, 0, 4, 0); // blocks rook check on col 0
+      assert(passDeploy && mDep.board[4][0].type === "N" && mDep.reserves.w.length === 0, "Deploy succeeds when blocking check");
+
+      // 7. Pawn promotion
+      var mPromo = E.createMatch(11);
+      mPromo.phase = "play";
+      mPromo.turn = "w";
+      mPromo.board[1][2] = { color: "w", type: "P" };
+      mPromo.board[5][5] = { color: "w", type: "K" };
+      mPromo.board[0][5] = { color: "b", type: "K" };
+      mPromo.reserves.w = [];
+      mPromo.reserves.b = [];
+      var promoOk = E.executeBoardMove(mPromo, { fromR: 1, fromC: 2, toR: 0, toC: 2 }, "R");
+      assert(promoOk && mPromo.board[0][2].type === "R", "Pawn promotes to chosen piece");
+
+      // 8. Checkmate detection
+      var mMate = E.createMatch(12);
+      mMate.phase = "play";
+      mMate.turn = "w";
+      mMate.board[0][0] = { color: "b", type: "K" };
+      mMate.board[2][1] = { color: "w", type: "Q" };
+      mMate.board[2][0] = { color: "w", type: "K" };
+      mMate.reserves.w = [];
+      mMate.reserves.b = [];
+      E.executeBoardMove(mMate, { fromR: 2, fromC: 1, toR: 1, toC: 1 });
+      assert(mMate.phase === "over" && mMate.endReason === "checkmate" && mMate.winner === "w", "Detects checkmate");
+
+      // 9. i18n key parity
+      var enKeys = Object.keys(I.TRANSLATIONS.en).sort();
+      var trKeys = Object.keys(I.TRANSLATIONS.tr).sort();
+      var diffEn = enKeys.filter(function (k) { return trKeys.indexOf(k) === -1; });
+      var diffTr = trKeys.filter(function (k) { return enKeys.indexOf(k) === -1; });
+      assert(diffEn.length === 0 && diffTr.length === 0, "EN and TR dictionaries have identical keys (missing in TR: " + diffEn.join(",") + ", missing in EN: " + diffTr.join(",") + ")");
+
+      document.getElementById("results").textContent =
+        "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");
+    })();
+  </script>
+</body>
+</html>

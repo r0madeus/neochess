@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeoChess</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="rec-dot" id="recDot" aria-hidden="true"></span>
+        <div>
+          <h1 id="appTitle">NEOCHESS</h1>
+          <p class="kicker" id="appSubtitle">6x6 AYNA DESTE // GIZLI DIZILIM</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="seed-box" title="Seed">
+          <span class="kicker" id="seedLabel">TOHUM</span>
+          <code id="seedValue" class="mono">0</code>
+        </div>
+        <button type="button" class="btn-ghost" id="langBtn">EN</button>
+        <button type="button" class="btn-secondary" id="newMatchBtn">Yeni Mac</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="board-column">
+        <div class="status-bar">
+          <span class="phase-pill mono" id="phaseLabel">DIZILIM // BEYAZ</span>
+          <span class="turn-text" id="turnLabel"></span>
+          <span class="alert-badge mono hidden" id="checkBadge">SAH</span>
+        </div>
+
+        <div class="board-frame">
+          <div class="board" id="board" role="grid" aria-label="NeoChess 6x6 Board"></div>
+
+          <div class="overlay hidden" id="privacyOverlay">
+            <div class="overlay-card">
+              <p class="kicker" id="privacyKicker">CIHAZI DEVRET</p>
+              <h2 id="privacyTitle">Cihazi Siyaha Ver</h2>
+              <p class="muted-text" id="privacyDesc"></p>
+              <button type="button" class="btn-primary" id="revealBlackBtn">Siyah Dizilimine Gec</button>
+            </div>
+          </div>
+
+          <div class="overlay hidden" id="promoOverlay">
+            <div class="overlay-card">
+              <h2 id="promoTitle">Piyon Terfisi</h2>
+              <div class="promo-choices" id="promoChoices"></div>
+            </div>
+          </div>
+        </div>
+
+        <p class="hint-line" id="hintLine"></p>
+        <p class="error-line hidden" id="errorLine"></p>
+      </section>
+
+      <aside class="side-column">
+        <div class="panel">
+          <div class="panel-header">
+            <span class="kicker" id="deckLabel">AYNA DESTE</span>
+            <span class="mono count-tag" id="deckCount">8</span>
+          </div>
+          <div class="piece-tray" id="deckTray"></div>
+        </div>
+
+        <div class="panel" id="setupControlsPanel">
+          <div class="setup-actions">
+            <button type="button" class="btn-ghost" id="autoFillBtn">Otomatik Diz</button>
+            <button type="button" class="btn-ghost" id="clearSetupBtn">Temizle</button>
+          </div>
+          <button type="button" class="btn-primary full-width" id="confirmSetupBtn">Dizilimi Kilitle</button>
+        </div>
+
+        <div class="panel hidden" id="reservePanel">
+          <div class="panel-header">
+            <span class="kicker" id="reserveLabel">YEDEK TASLAR</span>
+            <span class="mono count-tag" id="reserveCount">0</span>
+          </div>
+          <div class="piece-tray" id="reserveTray"></div>
+          <p class="muted-text small" id="reserveHint"></p>
+          <div class="opp-reserve-row">
+            <span class="kicker" id="oppReserveLabel">RAKIP YEDEK</span>
+            <span class="mono" id="oppReserveValue">0</span>
+          </div>
+        </div>
+
+        <div class="panel log-panel">
+          <div class="panel-header">
+            <span class="kicker" id="logLabel">KAYIT</span>
+            <span class="mono count-tag" id="moveCount">0</span>
+          </div>
+          <ol class="move-log mono" id="moveLog"></ol>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
