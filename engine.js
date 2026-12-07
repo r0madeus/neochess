@@ -564,8 +564,9 @@
         w: null,
         b: null
       },
-      phase: "setup_w",
+      phase: "setup",
       turn: WHITE,
+      setupLocked: { w: false, b: false },
       board: createEmptyBoard(),
       initialBoard: null,
       setupBoards: {
@@ -711,17 +712,7 @@
     return { ok: true };
   }
 
-  function confirmSetup(state, color) {
-    var check = validateSetup(state, color);
-    if (!check.ok) return check;
-    state.reserves[color] = state.unplaced[color].slice();
-    state.unplaced[color] = [];
-
-    if (color === WHITE) {
-      state.phase = "privacy";
-      return { ok: true };
-    }
-
+  function finalizeSetup(state) {
     state.board = createEmptyBoard();
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
@@ -747,6 +738,65 @@
 
     state.phase = "play";
     evaluateMatchEnd(state);
+  }
+
+  function advanceSetupTurn(state, justMovedColor) {
+    if (state.setupLocked.w && state.setupLocked.b) {
+      finalizeSetup(state);
+      return;
+    }
+    var other = justMovedColor === WHITE ? BLACK : WHITE;
+    state.turn = state.setupLocked[other] ? justMovedColor : other;
+  }
+
+  function placeSetupStep(state, color, unplacedIndex, r, c) {
+    if (!state || state.phase !== "setup" || state.turn !== color) return { ok: false };
+    if (state.setupLocked && state.setupLocked[color]) return { ok: false };
+    if (!placeSetupPiece(state, color, unplacedIndex, r, c)) return { ok: false };
+
+    if (state.unplaced[color].length === 0) {
+      state.setupLocked[color] = true;
+    }
+    advanceSetupTurn(state, color);
+    return { ok: true, finalized: state.phase !== "setup" };
+  }
+
+  function canFinishSetup(state, color) {
+    if (!state || state.phase !== "setup" || state.turn !== color) return false;
+    if (state.setupLocked && state.setupLocked[color]) return false;
+    return validateSetup(state, color).ok;
+  }
+
+  function finishSetupTurn(state, color) {
+    if (!state || state.phase !== "setup" || state.turn !== color) return { ok: false };
+    if (state.setupLocked && state.setupLocked[color]) return { ok: false };
+    var check = validateSetup(state, color);
+    if (!check.ok) return check;
+    state.reserves[color] = state.unplaced[color].slice();
+    state.unplaced[color] = [];
+    state.setupLocked[color] = true;
+    advanceSetupTurn(state, color);
+    return { ok: true, finalized: state.phase !== "setup" };
+  }
+
+  function confirmSetup(state, color) {
+    var check = validateSetup(state, color);
+    if (!check.ok) return check;
+    state.reserves[color] = state.unplaced[color].slice();
+    state.unplaced[color] = [];
+    if (state.setupLocked) state.setupLocked[color] = true;
+
+    if (state.phase === "setup") {
+      advanceSetupTurn(state, color);
+      return { ok: true };
+    }
+
+    if (color === WHITE) {
+      state.phase = "privacy";
+      return { ok: true };
+    }
+
+    finalizeSetup(state);
     return { ok: true };
   }
 
@@ -948,6 +998,9 @@
     getDailyDateKey: getDailyDateKey,
     swapSetupPieces: swapSetupPieces,
     placeSetupPiece: placeSetupPiece,
+    placeSetupStep: placeSetupStep,
+    canFinishSetup: canFinishSetup,
+    finishSetupTurn: finishSetupTurn,
     removeSetupPiece: removeSetupPiece,
     autoFillSetup: autoFillSetup,
     clearSetup: clearSetup,

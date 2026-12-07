@@ -57,8 +57,7 @@
       var mFlow = E.createMatch(42);
       E.autoFillSetup(mFlow, E.WHITE, 1);
       var wConf = E.confirmSetup(mFlow, E.WHITE);
-      assert(wConf.ok && mFlow.phase === "privacy", "White setup transitions to privacy phase");
-      mFlow.phase = "setup_b";
+      assert(wConf.ok && mFlow.phase === "setup" && mFlow.turn === E.BLACK, "White setup advances setup turn to Black");
       E.autoFillSetup(mFlow, E.BLACK, 1);
       var bConf = E.confirmSetup(mFlow, E.BLACK);
       assert(bConf.ok && mFlow.phase === "play", "Black setup transitions to play phase");
@@ -332,6 +331,26 @@
         var actGm = AI.chooseAction(mTier, "grandmaster");
         assert(Boolean(actAppr && actGm), "Both apprentice and grandmaster AI tiers choose legal actions");
         assert(E.timeoutMatch(mTier, "b") && mTier.phase === "over" && mTier.winner === "w" && mTier.endReason === "timeout", "timeoutMatch ends game cleanly with winner");
+
+        // 21. Alternating step-by-step setup (placeSetupStep + finishSetupTurn + AI.chooseSetupStep)
+        var mAlt = E.createMatch(808);
+        assert(mAlt.phase === "setup" && mAlt.turn === "w", "Match starts in alternating setup with White's turn");
+        var stepW1 = E.placeSetupStep(mAlt, "w", 0, 5, 2);
+        assert(stepW1.ok && mAlt.phase === "setup" && mAlt.turn === "b", "White step placement passes setup turn to Black");
+        var badW2 = E.placeSetupStep(mAlt, "w", 0, 5, 3);
+        assert(!badW2.ok, "Rejects out-of-turn setup placement");
+        var aiStep = AI.chooseSetupStep(mAlt, "b", "tactician");
+        assert(aiStep && aiStep.kind === "place", "AI chooses a valid setup step");
+        var stepB1 = E.placeSetupStep(mAlt, "b", aiStep.unplacedIndex, aiStep.r, aiStep.c);
+        assert(stepB1.ok && mAlt.turn === "w", "Black AI step placement returns setup turn to White");
+
+        while (mAlt.phase === "setup") {
+          var cur = mAlt.turn;
+          var s = AI.chooseSetupStep(mAlt, cur, "tactician");
+          if (s.kind === "finish") E.finishSetupTurn(mAlt, cur);
+          else E.placeSetupStep(mAlt, cur, s.unplacedIndex, s.r, s.c);
+        }
+        assert(mAlt.phase === "play" && E.findKing(mAlt.board, "w") && E.findKing(mAlt.board, "b"), "Alternating setup completes into play with both Kings on board");
 
         document.getElementById("results").textContent =
           "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");
