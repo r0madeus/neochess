@@ -13,7 +13,17 @@
   var BLACK = "b";
   var FILES = ["a", "b", "c", "d", "e", "f"];
   var PIECE_VALUES = { K: 0, Q: 9, R: 5, B: 3, N: 3, P: 1 };
-  var MUTATIONS = ["DEPLOY_MID", "PAWN_RETREAT", "ROYAL_SWAP", "OPEN_RESERVE"];
+  var MUTATIONS = [
+    "DEPLOY_MID",
+    "PAWN_RETREAT",
+    "ROYAL_SWAP",
+    "OPEN_RESERVE",
+    "KING_HILL",
+    "CYLINDER",
+    "ALL_IN",
+    "PHALANX",
+    "BOUNTY"
+  ];
 
   function mulberry32(seed) {
     var a = seed >>> 0;
@@ -50,6 +60,10 @@
     return r >= 0 && r < ROWS && c >= 0 && c < COLS;
   }
 
+  function wrapCol(c) {
+    return ((c % COLS) + COLS) % COLS;
+  }
+
   function isSetupRow(color, r) {
     if (color === WHITE) {
       return r === 4 || r === 5;
@@ -64,7 +78,13 @@
   }
 
   function getMaxReserve(mutation) {
-    return mutation === "OPEN_RESERVE" ? 3 : DEFAULT_MAX_RESERVE;
+    if (mutation === "ALL_IN") return 0;
+    if (mutation === "OPEN_RESERVE") return 3;
+    return DEFAULT_MAX_RESERVE;
+  }
+
+  function isCenterHillSquare(r, c) {
+    return (r === 2 || r === 3) && (c === 2 || c === 3);
   }
 
   function coordToAlgebraic(r, c) {
@@ -79,10 +99,6 @@
     return sum;
   }
 
-  /**
-   * Generates a mirrored 8-piece deck (1 King + >=2 Pawns + balanced 16-26 material)
-   * and a deterministic match mutation from the same seed.
-   */
   function generateMirroredDeck(seedInput) {
     var seed = typeof seedInput === "number" ? seedInput >>> 0 : (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
     var rng = mulberry32(seed);
@@ -93,7 +109,6 @@
       var counts = { K: 1, Q: 0, R: 0, B: 0, N: 0, P: 2 };
       var deck = ["K", "P", "P"];
 
-      // Guarantee a mating core
       var starterRoll = rng();
       if (starterRoll < 0.34) {
         deck.push("Q");
@@ -133,10 +148,17 @@
       return order[a] - order[b];
     });
 
+    var bountyTarget = null;
+    if (mutation === "BOUNTY") {
+      var candidates = bestDeck.filter(function (t) { return t !== "K" && t !== "P"; });
+      bountyTarget = candidates.length > 0 ? candidates[Math.floor(rng() * candidates.length)] : "P";
+    }
+
     return {
       seed: seed,
       pieces: bestDeck,
-      mutation: mutation
+      mutation: mutation,
+      bountyTarget: bountyTarget
     };
   }
 
@@ -152,36 +174,49 @@
     return null;
   }
 
-  function isSquareAttacked(board, targetR, targetC, byColor) {
-    var pawnDir = byColor === WHITE ? -1 : 1;
-    var pr = targetR - pawnDir;
-    if (isInside(pr, targetC - 1)) {
-      var p1 = board[pr][targetC - 1];
-      if (p1 && p1.color === byColor && p1.type === "P") return true;
-    }
-    if (isInside(pr, targetC + 1)) {
-      var p2 = board[pr][targetC + 1];
-      if (p2 && p2.color === byColor && p2.type === "P") return true;
+  function isSquareAttacked(board, targetR, targetC, byColor, mutation) {
+    var isCyl = mutation === "CYLINDER";
+
+    function resolveCol(c) {
+      return isCyl ? wrapCol(c) : c;
     }
 
+    // Pawns
+    var pawnDir = byColor === WHITE ? -1 : 1;
+    var pr = targetR - pawnDir;
+    if (pr >= 0 && pr < ROWS) {
+      var pc1 = resolveCol(targetC - 1);
+      var pc2 = resolveCol(targetC + 1);
+      if (isInside(pr, pc1)) {
+        var p1 = board[pr][pc1];
+        if (p1 && p1.color === byColor && p1.type === "P") return true;
+      }
+      if (isInside(pr, pc2)) {
+        var p2 = board[pr][pc2];
+        if (p2 && p2.color === byColor && p2.type === "P") return true;
+      }
+    }
+
+    // Knights
     var knightD = [
       [-2, -1], [-2, 1], [-1, -2], [-1, 2],
       [1, -2], [1, 2], [2, -1], [2, 1]
     ];
     for (var i = 0; i < knightD.length; i++) {
       var nr = targetR + knightD[i][0];
-      var nc = targetC + knightD[i][1];
+      var nc = resolveCol(targetC + knightD[i][1]);
       if (isInside(nr, nc)) {
         var np = board[nr][nc];
         if (np && np.color === byColor && np.type === "N") return true;
       }
     }
 
+    // Kings
     for (var dr = -1; dr <= 1; dr++) {
       for (var dc = -1; dc <= 1; dc++) {
         if (dr === 0 && dc === 0) continue;
         var kr = targetR + dr;
-        var kc = targetC + dc;
+        var kc = resolveCol(targetC + dc);
         if (isInside(kr, kc)) {
           var kp = board[kr][kc];
           if (kp && kp.color === byColor && kp.type === "K") return true;
@@ -189,47 +224,54 @@
       }
     }
 
+    // Orthogonal rays (Rook / Queen)
     var ortho = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     for (var o = 0; o < ortho.length; o++) {
       var r = targetR + ortho[o][0];
-      var c = targetC + ortho[o][1];
-      while (isInside(r, c)) {
+      var c = resolveCol(targetC + ortho[o][1]);
+      var steps = 0;
+      while (isInside(r, c) && steps < COLS - 1) {
+        if (r === targetR && c === targetC) break;
         var op = board[r][c];
         if (op) {
           if (op.color === byColor && (op.type === "R" || op.type === "Q")) return true;
           break;
         }
+        steps++;
         r += ortho[o][0];
-        c += ortho[o][1];
+        c = resolveCol(c + ortho[o][1]);
       }
     }
 
+    // Diagonal rays (Bishop / Queen)
     var diag = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
     for (var d = 0; d < diag.length; d++) {
       var rr = targetR + diag[d][0];
-      var cc = targetC + diag[d][1];
-      while (isInside(rr, cc)) {
+      var cc = resolveCol(targetC + diag[d][1]);
+      var dSteps = 0;
+      while (isInside(rr, cc) && dSteps < ROWS - 1) {
         var dp = board[rr][cc];
         if (dp) {
           if (dp.color === byColor && (dp.type === "B" || dp.type === "Q")) return true;
           break;
         }
+        dSteps++;
         rr += diag[d][0];
-        cc += diag[d][1];
+        cc = resolveCol(cc + diag[d][1]);
       }
     }
 
     return false;
   }
 
-  function isInCheck(board, color) {
+  function isInCheck(board, color, mutation) {
     var king = findKing(board, color);
     if (!king) return false;
     var enemy = color === WHITE ? BLACK : WHITE;
-    return isSquareAttacked(board, king.r, king.c, enemy);
+    return isSquareAttacked(board, king.r, king.c, enemy, mutation);
   }
 
-  function getCheckers(board, color) {
+  function getCheckers(board, color, mutation) {
     var king = findKing(board, color);
     if (!king) return [];
     var enemy = color === WHITE ? BLACK : WHITE;
@@ -238,9 +280,9 @@
       for (var c = 0; c < COLS; c++) {
         var p = board[r][c];
         if (!p || p.color !== enemy) continue;
-        var moves = getPseudoMovesForPiece(board, r, c, null);
+        var moves = getPseudoMovesForPiece(board, r, c, { mutation: mutation });
         for (var i = 0; i < moves.length; i++) {
-          if (!moves[i].merge && moves[i].toR === king.r && moves[i].toC === king.c) {
+          if (!moves[i].merge && !moves[i].swap && moves[i].toR === king.r && moves[i].toC === king.c) {
             attackers.push({ r: r, c: c });
             break;
           }
@@ -272,12 +314,19 @@
     var color = piece.color;
     var enemy = color === WHITE ? BLACK : WHITE;
     var mutation = stateOpt ? stateOpt.mutation : null;
+    var isCyl = mutation === "CYLINDER";
+
+    function resolveCol(col) {
+      return isCyl ? wrapCol(col) : col;
+    }
 
     function addSlide(dirs) {
       for (var i = 0; i < dirs.length; i++) {
         var nr = r + dirs[i][0];
-        var nc = c + dirs[i][1];
-        while (isInside(nr, nc)) {
+        var nc = resolveCol(c + dirs[i][1]);
+        var steps = 0;
+        while (isInside(nr, nc) && steps < COLS - 1) {
+          if (nr === r && nc === c) break;
           var target = board[nr][nc];
           if (!target) {
             moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
@@ -287,8 +336,9 @@
             }
             break;
           }
+          steps++;
           nr += dirs[i][0];
-          nc += dirs[i][1];
+          nc = resolveCol(nc + dirs[i][1]);
         }
       }
     }
@@ -305,7 +355,16 @@
           moves.push({ fromR: r, fromC: c, toR: backR, toC: c });
         }
       }
-      var capCols = [c - 1, c + 1];
+      if (mutation === "PHALANX") {
+        var sideCols = [resolveCol(c - 1), resolveCol(c + 1)];
+        for (var sc = 0; sc < sideCols.length; sc++) {
+          var sideC = sideCols[sc];
+          if (sideC !== c && isInside(r, sideC) && !board[r][sideC]) {
+            moves.push({ fromR: r, fromC: c, toR: r, toC: sideC });
+          }
+        }
+      }
+      var capCols = [resolveCol(c - 1), resolveCol(c + 1)];
       for (var k = 0; k < capCols.length; k++) {
         var cc = capCols[k];
         if (isInside(fwdR, cc) && board[fwdR][cc] && board[fwdR][cc].color === enemy) {
@@ -317,7 +376,8 @@
         for (var mdc = -1; mdc <= 1; mdc++) {
           if (mdr === 0 && mdc === 0) continue;
           var mr = r + mdr;
-          var mc = c + mdc;
+          var mc = resolveCol(c + mdc);
+          if (mr === r && mc === c) continue;
           if (isInside(mr, mc)) {
             var mp = board[mr][mc];
             if (mp && mp.color === color && mp.type === "P") {
@@ -333,7 +393,7 @@
       ];
       for (var j = 0; j < jumps.length; j++) {
         var jr = r + jumps[j][0];
-        var jc = c + jumps[j][1];
+        var jc = resolveCol(c + jumps[j][1]);
         if (isInside(jr, jc)) {
           var jt = board[jr][jc];
           if (!jt || jt.color === enemy) {
@@ -360,7 +420,8 @@
         for (var dc = -1; dc <= 1; dc++) {
           if (dr === 0 && dc === 0) continue;
           var kr = r + dr;
-          var kc = c + dc;
+          var kc = resolveCol(c + dc);
+          if (kr === r && kc === c) continue;
           if (isInside(kr, kc)) {
             var kt = board[kr][kc];
             if (!kt || kt.color === enemy) {
@@ -407,6 +468,7 @@
 
   function getLegalBoardMoves(board, color, stateOpt) {
     var legal = [];
+    var mutation = stateOpt ? stateOpt.mutation : null;
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
         var p = board[r][c];
@@ -418,7 +480,7 @@
           if (target && target.type === "K" && !m.swap) continue;
           var testTransform = m.merge ? "N" : "Q";
           var nextBoard = applyBoardMove(board, m, testTransform);
-          if (!isInCheck(nextBoard, color)) {
+          if (!isInCheck(nextBoard, color, mutation)) {
             legal.push(m);
           }
         }
@@ -441,7 +503,7 @@
           if (board[r][c]) continue;
           var next = cloneBoard(board);
           next[r][c] = { color: color, type: type };
-          if (!isInCheck(next, color)) {
+          if (!isInCheck(next, color, mutation)) {
             deploys.push({ reserveIndex: i, type: type, toR: r, toC: c });
           }
         }
@@ -450,7 +512,8 @@
     return deploys;
   }
 
-  function hasInsufficientMaterial(board, reserves) {
+  function hasInsufficientMaterial(board, reserves, mutation) {
+    if (mutation === "KING_HILL") return false;
     if (reserves.w.length > 0 || reserves.b.length > 0) return false;
     var pieces = { w: [], b: [] };
     for (var r = 0; r < ROWS; r++) {
@@ -470,10 +533,13 @@
       seed: generated.seed,
       deck: generated.pieces.slice(),
       mutation: generated.mutation,
+      bountyTarget: generated.bountyTarget,
+      bountyClaimed: false,
       royalSwapUsed: { w: false, b: false },
       phase: "setup_w",
       turn: WHITE,
       board: createEmptyBoard(),
+      initialBoard: null,
       setupBoards: {
         w: createEmptyBoard(),
         b: createEmptyBoard()
@@ -545,7 +611,7 @@
     var sb = state.setupBoards[color];
     var pool = state.unplaced[color];
     var maxRes = getMaxReserve(state.mutation);
-    var targetReserve = typeof keepReserveCount === "number" ? Math.min(maxRes, keepReserveCount) : 1;
+    var targetReserve = typeof keepReserveCount === "number" ? Math.min(maxRes, keepReserveCount) : Math.min(maxRes, 1);
 
     var kingIdx = pool.indexOf("K");
     var validCells = [];
@@ -622,9 +688,10 @@
         }
       }
     }
+    state.initialBoard = cloneBoard(state.board);
 
-    var whiteInCheck = isInCheck(state.board, WHITE);
-    var blackInCheck = isInCheck(state.board, BLACK);
+    var whiteInCheck = isInCheck(state.board, WHITE, state.mutation);
+    var blackInCheck = isInCheck(state.board, BLACK, state.mutation);
     if (blackInCheck && !whiteInCheck) {
       state.turn = BLACK;
       state.revealCheckNote = true;
@@ -639,7 +706,24 @@
   }
 
   function evaluateMatchEnd(state) {
-    if (hasInsufficientMaterial(state.board, state.reserves)) {
+    if (state.mutation === "KING_HILL") {
+      var wKing = findKing(state.board, WHITE);
+      var bKing = findKing(state.board, BLACK);
+      if (wKing && isCenterHillSquare(wKing.r, wKing.c)) {
+        state.phase = "over";
+        state.winner = WHITE;
+        state.endReason = "king_hill";
+        return;
+      }
+      if (bKing && isCenterHillSquare(bKing.r, bKing.c)) {
+        state.phase = "over";
+        state.winner = BLACK;
+        state.endReason = "king_hill";
+        return;
+      }
+    }
+
+    if (hasInsufficientMaterial(state.board, state.reserves, state.mutation)) {
       state.phase = "over";
       state.winner = "draw";
       state.endReason = "insufficient";
@@ -650,7 +734,7 @@
     var legalDeploys = getLegalDeploys(state.board, state.turn, state.reserves[state.turn], state.mutation);
     if (legalMoves.length === 0 && legalDeploys.length === 0) {
       state.phase = "over";
-      if (isInCheck(state.board, state.turn)) {
+      if (isInCheck(state.board, state.turn, state.mutation)) {
         state.winner = state.turn === WHITE ? BLACK : WHITE;
         state.endReason = "checkmate";
       } else {
@@ -658,6 +742,23 @@
         state.endReason = "stalemate";
       }
     }
+  }
+
+  function maybeTriggerBounty(state, capturerColor, capturedType) {
+    if (state.mutation !== "BOUNTY" || state.bountyClaimed) return;
+    if (capturedType !== state.bountyTarget) return;
+    state.bountyClaimed = true;
+    var upgradeType = state.history.length % 2 === 0 ? "N" : "B";
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        var p = state.board[r][c];
+        if (p && p.color === capturerColor && p.type === "P") {
+          state.board[r][c] = { color: capturerColor, type: upgradeType };
+          return;
+        }
+      }
+    }
+    state.reserves[capturerColor].push(upgradeType);
   }
 
   function executeBoardMove(state, move, transformType) {
@@ -683,7 +784,8 @@
         kind: "merge",
         fromSq: coordToAlgebraic(found.fromR, found.fromC),
         toSq: coordToAlgebraic(found.toR, found.toC),
-        type: transformType
+        type: transformType,
+        snapshot: cloneBoard(state.board)
       });
       state.turn = state.turn === WHITE ? BLACK : WHITE;
       evaluateMatchEnd(state);
@@ -697,7 +799,8 @@
         color: state.turn,
         kind: "swap",
         fromSq: coordToAlgebraic(found.fromR, found.fromC),
-        toSq: coordToAlgebraic(found.toR, found.toC)
+        toSq: coordToAlgebraic(found.toR, found.toC),
+        snapshot: cloneBoard(state.board)
       });
       state.turn = state.turn === WHITE ? BLACK : WHITE;
       evaluateMatchEnd(state);
@@ -713,6 +816,10 @@
     var promo = isPromo ? (transformType || "Q") : null;
 
     state.board = applyBoardMove(state.board, found, promo);
+    if (capturedPiece) {
+      maybeTriggerBounty(state, state.turn, capturedPiece.type);
+    }
+
     var notation =
       (movingPiece.type === "P" ? "" : movingPiece.type) +
       coordToAlgebraic(found.fromR, found.fromC) +
@@ -723,7 +830,8 @@
     state.history.push({
       color: state.turn,
       kind: "move",
-      text: notation
+      text: notation,
+      snapshot: cloneBoard(state.board)
     });
 
     state.turn = state.turn === WHITE ? BLACK : WHITE;
@@ -741,7 +849,7 @@
     var type = reserve[reserveIndex];
     var next = cloneBoard(state.board);
     next[toR][toC] = { color: color, type: type };
-    if (isInCheck(next, color)) return false;
+    if (isInCheck(next, color, state.mutation)) return false;
 
     reserve.splice(reserveIndex, 1);
     state.board = next;
@@ -749,7 +857,8 @@
       color: color,
       kind: "deploy",
       type: type,
-      sq: coordToAlgebraic(toR, toC)
+      sq: coordToAlgebraic(toR, toC),
+      snapshot: cloneBoard(state.board)
     });
 
     state.turn = color === WHITE ? BLACK : WHITE;
@@ -768,9 +877,11 @@
     MUTATIONS: MUTATIONS,
     deckMaterialValue: deckMaterialValue,
     getMaxReserve: getMaxReserve,
+    isCenterHillSquare: isCenterHillSquare,
     coordToAlgebraic: coordToAlgebraic,
     isSetupRow: isSetupRow,
     isDeployRow: isDeployRow,
+    isSquareAttacked: isSquareAttacked,
     isInCheck: isInCheck,
     findKing: findKing,
     cloneBoard: cloneBoard,

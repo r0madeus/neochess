@@ -21,6 +21,11 @@
   var onlineWaiting = false;
   var p2pStatusKey = "p2pIdle";
   var soundEnabled = true;
+  var boardFlipped = false;
+  var showThreats = false;
+  var statsVisible = false;
+  var replayIndex = null;
+  var statsRecordedForMatch = false;
   var introVisible = true;
   try {
     introVisible = !global.localStorage.getItem("neochess_intro_seen");
@@ -217,11 +222,14 @@
   var p2p = global.NeoChessP2P.createP2PSession({
     onOpen: function (role) {
       myOnlineColor = role;
+      boardFlipped = role === E.BLACK;
       p2pStatusKey = "p2pConnected";
       onlineReady = { w: false, b: false };
       onlineCommits = { w: null, b: null };
       pendingMyReveal = null;
       onlineWaiting = false;
+      replayIndex = null;
+      statsRecordedForMatch = false;
       if (role === E.WHITE) {
         state = E.createMatch();
         state.phase = "setup_online";
@@ -280,7 +288,7 @@
         var ok = E.executeBoardMove(state, msg.move, msg.promo);
         if (ok) {
           lastMoveSquares = msg.move;
-          playSfx(E.isInCheck(state.board, state.turn) ? "check" : "move");
+          playSfx(E.isInCheck(state.board, state.turn, state.mutation) ? "check" : "move");
           clearSelection();
           render();
         }
@@ -288,7 +296,7 @@
         var depOk = E.executeDeploy(state, msg.reserveIndex, msg.toR, msg.toC);
         if (depOk) {
           lastMoveSquares = { fromR: msg.toR, fromC: msg.toC, toR: msg.toR, toC: msg.toC };
-          playSfx(E.isInCheck(state.board, state.turn) ? "check" : "move");
+          playSfx(E.isInCheck(state.board, state.turn, state.mutation) ? "check" : "move");
           clearSelection();
           render();
         }
@@ -299,6 +307,8 @@
         onlineCommits = { w: null, b: null };
         pendingMyReveal = null;
         onlineWaiting = false;
+        replayIndex = null;
+        statsRecordedForMatch = false;
         selectedSetupIndex = 0;
         lastMoveSquares = null;
         clearSelection();
@@ -306,6 +316,60 @@
       }
     }
   });
+
+  function loadStats() {
+    try {
+      var raw = global.localStorage.getItem("neochess_stats_v1");
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return { played: 0, wins: 0, bestMatePlies: null, merges: 0 };
+  }
+
+  function saveStats(st) {
+    try {
+      global.localStorage.setItem("neochess_stats_v1", JSON.stringify(st));
+    } catch (e) {}
+  }
+
+  function recordMergeStat() {
+    var st = loadStats();
+    st.merges = (st.merges || 0) + 1;
+    saveStats(st);
+  }
+
+  function recordMatchEndStatsIfNeeded() {
+    if (statsRecordedForMatch || state.phase !== "over") return;
+    statsRecordedForMatch = true;
+    var st = loadStats();
+    st.played = (st.played || 0) + 1;
+    if (state.winner === E.WHITE) {
+      st.wins = (st.wins || 0) + 1;
+      if (!st.bestMatePlies || state.history.length < st.bestMatePlies) {
+        st.bestMatePlies = state.history.length;
+      }
+    }
+    saveStats(st);
+  }
+
+  function getMutationText() {
+    if (state.mutation === "BOUNTY" && state.bountyTarget) {
+      return i18n.t("mut_BOUNTY", { piece: i18n.t("piece" + state.bountyTarget) });
+    }
+    return i18n.t("mut_" + state.mutation);
+  }
+
+  function getOutcomeText() {
+    if (state.endReason === "checkmate") {
+      return state.winner === E.WHITE ? i18n.t("checkmateWhite") : i18n.t("checkmateBlack");
+    }
+    if (state.endReason === "king_hill") {
+      return state.winner === E.WHITE ? i18n.t("kingHillWhite") : i18n.t("kingHillBlack");
+    }
+    if (state.endReason === "stalemate") {
+      return i18n.t("stalemate");
+    }
+    return i18n.t("insufficient");
+  }
 
   function isDailyCleared() {
     try {
@@ -477,6 +541,9 @@
     el("seedValue").textContent = String(state.seed);
     el("langBtn").textContent = i18n.t("langToggle");
     el("soundBtn").textContent = soundEnabled ? i18n.t("soundOn") : i18n.t("soundOff");
+    el("statsBtn").textContent = i18n.t("statsBtn");
+    el("flipBtn").textContent = i18n.t("flipBoard");
+    el("threatBtn").textContent = showThreats ? i18n.t("threatOn") : i18n.t("threatOff");
     el("newMatchBtn").textContent = i18n.t("newMatch");
     el("modeAiBtn").textContent = i18n.t("modeVsAI");
     el("modeHotseatBtn").textContent = i18n.t("modeHotseat");
@@ -494,11 +561,18 @@
 
   function renderStatusBar() {
     el("mutationLabel").textContent = i18n.t("mutationLabel");
-    el("mutationDesc").textContent = i18n.t("mut_" + state.mutation);
+    el("mutationDesc").textContent = getMutationText();
 
     var phaseEl = el("phaseLabel");
     var turnEl = el("turnLabel");
     var checkBadge = el("checkBadge");
+
+    if (replayIndex !== null) {
+      phaseEl.textContent = i18n.t("replayViewing", { n: replayIndex + 1 });
+      turnEl.textContent = getOutcomeText();
+      checkBadge.classList.add("hidden");
+      return;
+    }
 
     if (playMode === "online" && state.phase === "setup_online") {
       phaseEl.textContent = myOnlineColor === E.WHITE ? i18n.t("phaseSetupWhite") : i18n.t("phaseSetupBlack");
@@ -533,7 +607,7 @@
       } else {
         turnEl.textContent = baseTurn;
       }
-      if (E.isInCheck(state.board, state.turn)) {
+      if (E.isInCheck(state.board, state.turn, state.mutation)) {
         checkBadge.textContent = i18n.t("checkBanner");
         checkBadge.classList.remove("hidden");
       } else {
@@ -541,13 +615,7 @@
       }
     } else {
       phaseEl.textContent = i18n.t("phaseOver");
-      if (state.endReason === "checkmate") {
-        turnEl.textContent = state.winner === E.WHITE ? i18n.t("checkmateWhite") : i18n.t("checkmateBlack");
-      } else if (state.endReason === "stalemate") {
-        turnEl.textContent = i18n.t("stalemate");
-      } else {
-        turnEl.textContent = i18n.t("insufficient");
-      }
+      turnEl.textContent = getOutcomeText();
       checkBadge.classList.add("hidden");
     }
   }
@@ -593,17 +661,35 @@
       }
     }
 
-    var whiteInCheck = state.phase === "play" && E.isInCheck(state.board, E.WHITE);
-    var blackInCheck = state.phase === "play" && E.isInCheck(state.board, E.BLACK);
+    var activeBoard =
+      replayIndex !== null && state.history[replayIndex]
+        ? state.history[replayIndex].snapshot
+        : state.board;
 
-    for (var r = 0; r < E.ROWS; r++) {
-      for (var c = 0; c < E.COLS; c++) {
+    var whiteInCheck = state.phase === "play" && replayIndex === null && E.isInCheck(activeBoard, E.WHITE, state.mutation);
+    var blackInCheck = state.phase === "play" && replayIndex === null && E.isInCheck(activeBoard, E.BLACK, state.mutation);
+    var threatViewerColor =
+      playMode === "online" && myOnlineColor
+        ? myOnlineColor
+        : playMode === "vs_ai"
+        ? E.WHITE
+        : state.turn;
+    var threatEnemyColor = threatViewerColor === E.WHITE ? E.BLACK : E.WHITE;
+
+    for (var vr = 0; vr < E.ROWS; vr++) {
+      for (var vc = 0; vc < E.COLS; vc++) {
+        var r = boardFlipped ? E.ROWS - 1 - vr : vr;
+        var c = boardFlipped ? E.COLS - 1 - vc : vc;
         var sq = document.createElement("div");
         var isLight = (r + c) % 2 === 0;
         sq.className = "square " + (isLight ? "light" : "dark");
         sq.setAttribute("role", "gridcell");
         sq.setAttribute("data-r", String(r));
         sq.setAttribute("data-c", String(c));
+
+        if (state.mutation === "KING_HILL" && E.isCenterHillSquare(r, c)) {
+          sq.classList.add("hill-zone");
+        }
 
         if (setupColor && E.isSetupRow(setupColor, r)) {
           sq.classList.add("setup-zone");
@@ -614,6 +700,7 @@
 
         if (
           state.phase === "play" &&
+          replayIndex === null &&
           lastMoveSquares &&
           ((lastMoveSquares.fromR === r && lastMoveSquares.fromC === c) ||
             (lastMoveSquares.toR === r && lastMoveSquares.toC === c))
@@ -625,7 +712,7 @@
         if (setupColor) {
           piece = state.setupBoards[setupColor][r][c];
         } else if (state.phase === "play" || state.phase === "over") {
-          piece = state.board[r][c];
+          piece = activeBoard[r][c];
         }
 
         if (selectedBoardSq && selectedBoardSq.r === r && selectedBoardSq.c === c) {
@@ -636,6 +723,16 @@
           if ((piece.color === E.WHITE && whiteInCheck) || (piece.color === E.BLACK && blackInCheck)) {
             sq.classList.add("in-check");
           }
+        }
+
+        if (
+          state.mutation === "BOUNTY" &&
+          !state.bountyClaimed &&
+          piece &&
+          piece.type === state.bountyTarget &&
+          (state.phase === "play" || state.phase === "over")
+        ) {
+          sq.classList.add("bounty-piece");
         }
 
         var matchedMove = legalMovesForSelected.find(function (m) {
@@ -655,14 +752,28 @@
           sq.classList.add("legal-target");
         }
 
+        if (showThreats && (state.phase === "play" || state.phase === "over") && !setupColor) {
+          if (E.isSquareAttacked(activeBoard, r, c, threatEnemyColor, state.mutation)) {
+            var tEnemy = document.createElement("span");
+            tEnemy.className = "threat-dot-enemy";
+            sq.appendChild(tEnemy);
+          }
+          if (E.isSquareAttacked(activeBoard, r, c, threatViewerColor, state.mutation)) {
+            var tAlly = document.createElement("span");
+            tAlly.className = "threat-dot-ally";
+            sq.appendChild(tAlly);
+          }
+        }
+
         if (piece) {
           var wrap = document.createElement("div");
           wrap.className = "piece-wrap";
           if (pendingAnim && pendingAnim.toR === r && pendingAnim.toC === c) {
             if (pendingAnim.kind === "slide") {
               var sqPx = boardEl.clientWidth ? boardEl.clientWidth / E.COLS : 76;
-              wrap.style.setProperty("--dx", String((pendingAnim.fromC - pendingAnim.toC) * sqPx) + "px");
-              wrap.style.setProperty("--dy", String((pendingAnim.fromR - pendingAnim.toR) * sqPx) + "px");
+              var sign = boardFlipped ? -1 : 1;
+              wrap.style.setProperty("--dx", String((pendingAnim.fromC - pendingAnim.toC) * sqPx * sign) + "px");
+              wrap.style.setProperty("--dy", String((pendingAnim.fromR - pendingAnim.toR) * sqPx * sign) + "px");
               wrap.classList.add("anim-slide");
             } else {
               wrap.classList.add("anim-pop");
@@ -674,6 +785,7 @@
           wrap.innerHTML = createPieceSvg(piece.type, piece.color);
 
           var isDraggable =
+            replayIndex === null &&
             canInteractBoard() &&
             ((setupColor && E.isSetupRow(setupColor, r)) ||
               (state.phase === "play" && piece.color === state.turn));
@@ -696,13 +808,13 @@
           sq.appendChild(wrap);
         }
 
-        if (r === E.ROWS - 1) {
+        if (vr === E.ROWS - 1) {
           var fSpan = document.createElement("span");
           fSpan.className = "coord-file mono";
           fSpan.textContent = E.FILES[c];
           sq.appendChild(fSpan);
         }
-        if (c === 0) {
+        if (vc === 0) {
           var rSpan = document.createElement("span");
           rSpan.className = "coord-rank mono";
           rSpan.textContent = String(E.ROWS - r);
@@ -753,25 +865,29 @@
 
   function renderCheckVector() {
     var svg = el("checkVectorSvg");
-    if (state.phase !== "play" || !E.isInCheck(state.board, state.turn)) {
+    if (state.phase !== "play" || replayIndex !== null || !E.isInCheck(state.board, state.turn, state.mutation)) {
       svg.classList.add("hidden");
       svg.innerHTML = "";
       return;
     }
     var king = E.findKing(state.board, state.turn);
-    var checkers = E.getCheckers(state.board, state.turn);
+    var checkers = E.getCheckers(state.board, state.turn, state.mutation);
     if (!king || checkers.length === 0) {
       svg.classList.add("hidden");
       svg.innerHTML = "";
       return;
     }
 
-    var kx = king.c * 100 + 50;
-    var ky = king.r * 100 + 50;
+    var kvc = boardFlipped ? E.COLS - 1 - king.c : king.c;
+    var kvr = boardFlipped ? E.ROWS - 1 - king.r : king.r;
+    var kx = kvc * 100 + 50;
+    var ky = kvr * 100 + 50;
     var parts = [];
     checkers.forEach(function (atk) {
-      var ax = atk.c * 100 + 50;
-      var ay = atk.r * 100 + 50;
+      var avc = boardFlipped ? E.COLS - 1 - atk.c : atk.c;
+      var avr = boardFlipped ? E.ROWS - 1 - atk.r : atk.r;
+      var ax = avc * 100 + 50;
+      var ay = avr * 100 + 50;
       parts.push(
         '<line x1="' + ax + '" y1="' + ay + '" x2="' + kx + '" y2="' + ky +
         '" stroke="#E5484D" stroke-width="3.5" stroke-dasharray="10 6" opacity="0.85"/>' +
@@ -805,6 +921,21 @@
   }
 
   function renderSidePanels() {
+    var statsPanel = el("statsPanel");
+    if (statsVisible) {
+      el("statsTitle").textContent = i18n.t("statsTitle");
+      el("statsResetBtn").textContent = i18n.t("statsReset");
+      var st = loadStats();
+      el("statsGrid").innerHTML =
+        '<div class="stat-cell"><span class="kicker">' + i18n.t("statsPlayed") + '</span><span class="stat-val">' + String(st.played || 0) + "</span></div>" +
+        '<div class="stat-cell"><span class="kicker">' + i18n.t("statsWins") + '</span><span class="stat-val">' + String(st.wins || 0) + "</span></div>" +
+        '<div class="stat-cell"><span class="kicker">' + i18n.t("statsBestMate") + '</span><span class="stat-val">' + (st.bestMatePlies ? String(st.bestMatePlies) : "-") + "</span></div>" +
+        '<div class="stat-cell"><span class="kicker">' + i18n.t("statsMerges") + '</span><span class="stat-val">' + String(st.merges || 0) + "</span></div>";
+      statsPanel.classList.remove("hidden");
+    } else {
+      statsPanel.classList.add("hidden");
+    }
+
     var introPanel = el("introPanel");
     if (introVisible) {
       el("introTitle").textContent = i18n.t("introTitle");
@@ -951,10 +1082,17 @@
   function renderLog() {
     el("logLabel").textContent = i18n.t("moveHistory");
     el("moveCount").textContent = String(state.history.length);
+    var canReplay = state.phase === "over" && state.history.length > 0;
+    el("replayPrevBtn").classList.toggle("hidden", !canReplay);
+    el("replayNextBtn").classList.toggle("hidden", !canReplay);
+    el("replayLiveBtn").classList.toggle("hidden", !canReplay || replayIndex === null);
+    el("replayLiveBtn").textContent = i18n.t("replayLive");
+
     var logEl = el("moveLog");
     logEl.innerHTML = "";
-    state.history.forEach(function (entry) {
+    state.history.forEach(function (entry, idx) {
       var li = document.createElement("li");
+      if (replayIndex === idx) li.classList.add("active-replay");
       var prefix = entry.color === E.WHITE ? "W: " : "B: ";
       if (entry.kind === "deploy") {
         li.textContent =
@@ -981,9 +1119,15 @@
       } else {
         li.textContent = prefix + entry.text;
       }
+      if (state.phase === "over" && entry.snapshot) {
+        li.addEventListener("click", function () {
+          replayIndex = idx;
+          render();
+        });
+      }
       logEl.appendChild(li);
     });
-    logEl.scrollTop = logEl.scrollHeight;
+    if (replayIndex === null) logEl.scrollTop = logEl.scrollHeight;
   }
 
   function renderOverlays() {
@@ -1023,18 +1167,11 @@
     }
 
     var overOverlay = el("gameOverOverlay");
-    if (state.phase === "over") {
+    if (state.phase === "over" && replayIndex === null) {
       el("gameOverKicker").textContent = i18n.t("phaseOver");
-      if (state.endReason === "checkmate") {
-        el("gameOverTitle").textContent =
-          state.winner === E.WHITE ? i18n.t("checkmateWhite") : i18n.t("checkmateBlack");
-      } else if (state.endReason === "stalemate") {
-        el("gameOverTitle").textContent = i18n.t("stalemate");
-      } else {
-        el("gameOverTitle").textContent = i18n.t("insufficient");
-      }
+      el("gameOverTitle").textContent = getOutcomeText();
       el("gameOverMeta").textContent =
-        i18n.t("movesStat", { n: state.history.length }) + " · " + i18n.t("mut_" + state.mutation).split("—")[0].trim();
+        i18n.t("movesStat", { n: state.history.length }) + " · " + getMutationText().split("—")[0].trim();
       el("rematchSameBtn").textContent = i18n.t("rematchSameDeck");
       el("rematchNewBtn").textContent = i18n.t("rematchNewDeck");
       overOverlay.classList.remove("hidden");
@@ -1069,10 +1206,11 @@
     if (playMode === "online") {
       p2p.send({ type: "move", move: move, promo: promoType || null });
     }
+    if (move.merge) recordMergeStat();
     var sfxKind =
-      state.endReason === "checkmate"
+      state.endReason === "checkmate" || state.endReason === "king_hill"
         ? "mate"
-        : E.isInCheck(state.board, state.turn)
+        : E.isInCheck(state.board, state.turn, state.mutation)
         ? "check"
         : move.merge
         ? "merge"
@@ -1081,6 +1219,7 @@
         : "move";
     playSfx(sfxKind);
     markDailyClearedIfWon();
+    recordMatchEndStatsIfNeeded();
     clearSelection();
     render();
     scheduleAiTurn();
@@ -1095,13 +1234,14 @@
       p2p.send({ type: "deploy", reserveIndex: reserveIndex, toR: r, toC: c });
     }
     var sfxKind =
-      state.endReason === "checkmate"
+      state.endReason === "checkmate" || state.endReason === "king_hill"
         ? "mate"
-        : E.isInCheck(state.board, state.turn)
+        : E.isInCheck(state.board, state.turn, state.mutation)
         ? "check"
         : "move";
     playSfx(sfxKind);
     markDailyClearedIfWon();
+    recordMatchEndStatsIfNeeded();
     clearSelection();
     render();
     scheduleAiTurn();
@@ -1282,6 +1422,8 @@
       playMode = "vs_ai";
     }
     isDailyMatch = true;
+    replayIndex = null;
+    statsRecordedForMatch = false;
     state = E.createMatch(E.getDailySeed());
     pendingChoice = null;
     lastMoveSquares = null;
@@ -1364,6 +1506,8 @@
   el("newMatchBtn").addEventListener("click", function () {
     cancelAiTurn();
     isDailyMatch = false;
+    replayIndex = null;
+    statsRecordedForMatch = false;
     if (playMode === "online" && p2p.isConnected()) {
       state = E.createMatch();
       state.phase = "setup_online";
@@ -1388,6 +1532,45 @@
     render();
   });
 
+  el("statsBtn").addEventListener("click", function () {
+    statsVisible = !statsVisible;
+    render();
+  });
+
+  el("statsResetBtn").addEventListener("click", function () {
+    saveStats({ played: 0, wins: 0, bestMatePlies: null, merges: 0 });
+    render();
+  });
+
+  el("flipBtn").addEventListener("click", function () {
+    boardFlipped = !boardFlipped;
+    render();
+  });
+
+  el("threatBtn").addEventListener("click", function () {
+    showThreats = !showThreats;
+    render();
+  });
+
+  el("replayPrevBtn").addEventListener("click", function () {
+    if (state.phase !== "over" || state.history.length === 0) return;
+    if (replayIndex === null) replayIndex = state.history.length - 1;
+    else if (replayIndex > 0) replayIndex--;
+    render();
+  });
+
+  el("replayNextBtn").addEventListener("click", function () {
+    if (state.phase !== "over" || replayIndex === null) return;
+    if (replayIndex < state.history.length - 1) replayIndex++;
+    else replayIndex = null;
+    render();
+  });
+
+  el("replayLiveBtn").addEventListener("click", function () {
+    replayIndex = null;
+    render();
+  });
+
   el("helpBtn").addEventListener("click", function () {
     introVisible = !introVisible;
     render();
@@ -1403,6 +1586,8 @@
 
   function startRematch(keepSameSeed) {
     cancelAiTurn();
+    replayIndex = null;
+    statsRecordedForMatch = false;
     if (!keepSameSeed) isDailyMatch = false;
     var nextSeed = keepSameSeed ? state.seed : undefined;
     if (playMode === "online" && p2p.isConnected()) {
@@ -1543,6 +1728,14 @@
       render();
     }
   });
+
+  // Register Service Worker for offline PWA support on HTTP/HTTPS
+  if (
+    "serviceWorker" in navigator &&
+    (global.location.protocol === "https:" || global.location.protocol === "http:")
+  ) {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  }
 
   // Auto-join if opened with #join=<token>
   (function checkInviteHash() {

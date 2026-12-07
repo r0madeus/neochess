@@ -234,6 +234,61 @@
       var aiAction = AI.chooseAction(mAi);
       assert(Boolean(aiAction && (aiAction.kind === "move" || aiAction.kind === "deploy")), "AI picks a legal action");
 
+      // 17. New mutations: KING_HILL, CYLINDER, ALL_IN, PHALANX, BOUNTY + replay snapshot
+      var mHill = E.createMatch(400);
+      mHill.mutation = "KING_HILL";
+      mHill.phase = "play";
+      mHill.turn = "w";
+      mHill.board[4][2] = { color: "w", type: "K" };
+      mHill.board[0][5] = { color: "b", type: "K" };
+      mHill.reserves.w = [];
+      mHill.reserves.b = [];
+      E.executeBoardMove(mHill, { fromR: 4, fromC: 2, toR: 3, toC: 2 });
+      assert(mHill.phase === "over" && mHill.endReason === "king_hill" && mHill.winner === "w", "KING_HILL wins when King enters center");
+      assert(Boolean(mHill.history[0].snapshot), "Move history records board snapshot for replay");
+
+      var mCyl = E.createMatch(401);
+      mCyl.mutation = "CYLINDER";
+      mCyl.phase = "play";
+      mCyl.turn = "w";
+      mCyl.board[3][0] = { color: "w", type: "R" };
+      mCyl.board[3][5] = { color: "b", type: "N" };
+      mCyl.board[5][2] = { color: "w", type: "K" };
+      mCyl.board[0][2] = { color: "b", type: "K" };
+      mCyl.reserves.w = [];
+      mCyl.reserves.b = [];
+      var cylCap = E.executeBoardMove(mCyl, { fromR: 3, fromC: 0, toR: 3, toC: 5 });
+      assert(cylCap && mCyl.board[3][5].color === "w", "CYLINDER allows Rook wrap-around capture from col 0 to col 5");
+
+      assert(E.getMaxReserve("ALL_IN") === 0, "ALL_IN forbids reserve pieces");
+
+      var mPhal = E.createMatch(402);
+      mPhal.mutation = "PHALANX";
+      mPhal.phase = "play";
+      mPhal.turn = "w";
+      mPhal.board[4][2] = { color: "w", type: "P" };
+      mPhal.board[5][5] = { color: "w", type: "K" };
+      mPhal.board[0][5] = { color: "b", type: "K" };
+      mPhal.reserves.w = [];
+      mPhal.reserves.b = [];
+      assert(E.executeBoardMove(mPhal, { fromR: 4, fromC: 2, toR: 4, toC: 3 }), "PHALANX allows sideways Pawn step");
+
+      var mBounty = E.createMatch(403);
+      mBounty.mutation = "BOUNTY";
+      mBounty.bountyTarget = "R";
+      mBounty.bountyClaimed = false;
+      mBounty.phase = "play";
+      mBounty.turn = "w";
+      mBounty.board[4][0] = { color: "w", type: "P" };
+      mBounty.board[4][2] = { color: "w", type: "Q" };
+      mBounty.board[2][2] = { color: "b", type: "R" };
+      mBounty.board[5][5] = { color: "w", type: "K" };
+      mBounty.board[0][5] = { color: "b", type: "K" };
+      mBounty.reserves.w = [];
+      mBounty.reserves.b = [];
+      E.executeBoardMove(mBounty, { fromR: 4, fromC: 2, toR: 2, toC: 2 });
+      assert(mBounty.bountyClaimed && (mBounty.board[4][0].type === "N" || mBounty.board[4][0].type === "B"), "BOUNTY promotes a friendly Pawn on bounty capture");
+
       document.getElementById("results").textContent =
         "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");
     })();

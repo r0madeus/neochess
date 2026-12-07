@@ -30,6 +30,7 @@
           <code id="seedValue" class="mono">0</code>
         </div>
         <button type="button" class="btn-ghost" id="dailyBtn">Günlük</button>
+        <button type="button" class="btn-ghost" id="statsBtn">Skor</button>
         <button type="button" class="btn-ghost" id="soundBtn">SES: AÇIK</button>
         <button type="button" class="btn-ghost" id="helpBtn" title="How to play">?</button>
         <button type="button" class="btn-ghost" id="langBtn">EN</button>
@@ -42,7 +43,11 @@
         <div class="status-bar">
           <span class="phase-pill mono" id="phaseLabel">DİZİLİM // BEYAZ</span>
           <span class="turn-text" id="turnLabel"></span>
-          <span class="alert-badge mono hidden" id="checkBadge">ŞAH</span>
+          <div class="status-actions">
+            <button type="button" class="btn-ghost compact-btn" id="threatBtn">Tehdit: KAPALI</button>
+            <button type="button" class="btn-ghost compact-btn" id="flipBtn">Çevir</button>
+            <span class="alert-badge mono hidden" id="checkBadge">ŞAH</span>
+          </div>
         </div>
 
         <div class="mutation-bar" id="mutationBar">
@@ -101,6 +106,14 @@
       </section>
 
       <aside class="side-column">
+        <div class="panel hidden" id="statsPanel">
+          <div class="panel-header">
+            <span class="kicker" id="statsTitle">YEREL İSTATİSTİK</span>
+            <button type="button" class="btn-ghost compact-btn" id="statsResetBtn">Sıfırla</button>
+          </div>
+          <div class="stats-grid mono" id="statsGrid"></div>
+        </div>
+
         <div class="panel intro-panel hidden" id="introPanel">
           <div class="panel-header">
             <span class="kicker" id="introTitle">NASIL OYNANIR</span>
@@ -182,7 +195,12 @@
         <div class="panel log-panel">
           <div class="panel-header">
             <span class="kicker" id="logLabel">KAYIT</span>
-            <span class="mono count-tag" id="moveCount">0</span>
+            <div class="replay-nav">
+              <button type="button" class="btn-ghost compact-btn hidden" id="replayPrevBtn">&lt;</button>
+              <button type="button" class="btn-ghost compact-btn hidden" id="replayNextBtn">&gt;</button>
+              <button type="button" class="btn-ghost compact-btn hidden" id="replayLiveBtn">Son</button>
+              <span class="mono count-tag" id="moveCount">0</span>
+            </div>
           </div>
           <ol class="move-log mono" id="moveLog"></ol>
         </div>

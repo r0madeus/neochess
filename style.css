@@ -225,8 +225,15 @@ button:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   min-height: 38px;
+}
+
+.status-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .mutation-bar {
@@ -414,6 +421,74 @@ button:focus-visible {
   background: rgba(250, 250, 250, 0.35);
   pointer-events: none;
   z-index: 2;
+}
+
+.square.hill-zone {
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.45);
+}
+
+.square.bounty-piece {
+  box-shadow: inset 0 0 0 2px #F59E0B;
+}
+
+.threat-dot-enemy,
+.threat-dot-ally {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.threat-dot-enemy {
+  top: 4px;
+  right: 4px;
+  background: var(--signal-rec);
+}
+
+.threat-dot-ally {
+  bottom: 4px;
+  left: 4px;
+  background: var(--status-ok);
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.stat-cell {
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stat-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.replay-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.move-log li {
+  cursor: pointer;
+}
+
+.move-log li.active-replay {
+  background: var(--elevated);
+  color: var(--ink-primary);
+  border-left: 2px solid var(--signal-rec);
 }
 
 @keyframes recPulse {

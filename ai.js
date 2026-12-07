@@ -44,8 +44,16 @@
       score -= (E.PIECE_VALUES[reserves[oppColor][j]] || 0) * 82;
     }
 
-    if (E.isInCheck(board, oppColor)) score += 35;
-    if (E.isInCheck(board, aiColor)) score -= 35;
+    if (E.isInCheck(board, oppColor, mutation)) score += 35;
+    if (E.isInCheck(board, aiColor, mutation)) score -= 35;
+
+    if (mutation === "KING_HILL") {
+      var myK = E.findKing(board, aiColor);
+      var oppK = E.findKing(board, oppColor);
+      if (myK && E.isCenterHillSquare(myK.r, myK.c)) score += 40000;
+      if (oppK && E.isCenterHillSquare(oppK.r, oppK.c)) score -= 40000;
+      if (myK) score += (3 - Math.abs(2.5 - myK.r) - Math.abs(2.5 - myK.c)) * 22;
+    }
 
     return score;
   }
@@ -110,7 +118,7 @@
     var actions = listActions(board, reserves, turnColor, stateOpt);
 
     if (actions.length === 0) {
-      if (E.isInCheck(board, turnColor)) {
+      if (E.isInCheck(board, turnColor, stateOpt ? stateOpt.mutation : null)) {
         return maximizing ? -50000 - depth * 100 : 50000 + depth * 100;
       }
       return 0;
@@ -173,15 +181,18 @@
     E.clearSetup(state, color);
     var backRow = color === E.WHITE ? 5 : 0;
     var frontRow = color === E.WHITE ? 4 : 1;
+    var maxRes = E.getMaxReserve(state.mutation);
 
-    // Pick 1 piece to keep in reserve (prefer Knight or Bishop or Rook)
+    // Pick 1 piece to keep in reserve only if allowed by mutation
     var reservePref = ["N", "B", "R", "P"];
     var reservedType = null;
-    for (var rIdx = 0; rIdx < reservePref.length; rIdx++) {
-      var idx = state.unplaced[color].indexOf(reservePref[rIdx]);
-      if (idx !== -1) {
-        reservedType = state.unplaced[color].splice(idx, 1)[0];
-        break;
+    if (maxRes > 0) {
+      for (var rIdx = 0; rIdx < reservePref.length; rIdx++) {
+        var idx = state.unplaced[color].indexOf(reservePref[rIdx]);
+        if (idx !== -1) {
+          reservedType = state.unplaced[color].splice(idx, 1)[0];
+          break;
+        }
       }
     }
 
