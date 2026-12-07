@@ -23,12 +23,14 @@
   var soundEnabled = true;
   var boardFlipped = false;
   var showThreats = false;
-  var statsVisible = false;
+  var activeDrawerTab = "log"; // "log" | "rules" | "stats"
   var replayIndex = null;
   var statsRecordedForMatch = false;
-  var introVisible = true;
   try {
-    introVisible = !global.localStorage.getItem("neochess_intro_seen");
+    if (!global.localStorage.getItem("neochess_intro_seen")) {
+      activeDrawerTab = "rules";
+      global.localStorage.setItem("neochess_intro_seen", "1");
+    }
   } catch (e) {}
 
   var selectedSetupIndex = 0;
@@ -534,6 +536,19 @@
     dragPayload = null;
   });
 
+  function triggerMutationFlash() {
+    var bar = el("mutationBar");
+    if (!bar) return;
+    bar.classList.remove("flash");
+    void bar.offsetWidth;
+    bar.classList.add("flash");
+  }
+
+  function createCardHtml(type, color) {
+    var pts = type === "K" ? "K" : String(E.PIECE_VALUES[type] || 0);
+    return createPieceSvg(type, color) + '<span class="card-pts mono">' + pts + "</span>";
+  }
+
   function renderTopbar() {
     el("appTitle").textContent = i18n.t("appTitle");
     el("appSubtitle").textContent = i18n.t("appSubtitle");
@@ -541,9 +556,9 @@
     el("seedValue").textContent = String(state.seed);
     el("langBtn").textContent = i18n.t("langToggle");
     el("soundBtn").textContent = soundEnabled ? i18n.t("soundOn") : i18n.t("soundOff");
-    el("statsBtn").textContent = i18n.t("statsBtn");
     el("flipBtn").textContent = i18n.t("flipBoard");
     el("threatBtn").textContent = showThreats ? i18n.t("threatOn") : i18n.t("threatOff");
+    el("threatBtn").classList.toggle("active-toggle", showThreats);
     el("newMatchBtn").textContent = i18n.t("newMatch");
     el("modeAiBtn").textContent = i18n.t("modeVsAI");
     el("modeHotseatBtn").textContent = i18n.t("modeHotseat");
@@ -834,32 +849,67 @@
     pendingAnim = null;
   }
 
+  function getPlayerLabel(color) {
+    if (playMode === "vs_ai") {
+      return color === E.BLACK ? i18n.t("playerAiLabel") : i18n.t("playerWhiteLabel") + " (" + i18n.t("playerYouTag") + ")";
+    }
+    if (playMode === "online" && myOnlineColor) {
+      var base = color === E.WHITE ? i18n.t("playerWhiteLabel") : i18n.t("playerBlackLabel");
+      return color === myOnlineColor ? base + " (" + i18n.t("playerYouTag") + ")" : base;
+    }
+    return color === E.WHITE ? i18n.t("playerWhiteLabel") : i18n.t("playerBlackLabel");
+  }
+
   function renderMaterialAndCaptured() {
     var bar = el("materialBar");
     var fill = el("materialFill");
-    var capBar = el("capturedBar");
+    var boardFrame = el("boardFrame");
+
+    var topColor = boardFlipped ? E.WHITE : E.BLACK;
+    var bottomColor = boardFlipped ? E.BLACK : E.WHITE;
+
+    el("topPlayerName").textContent = getPlayerLabel(topColor);
+    el("bottomPlayerName").textContent = getPlayerLabel(bottomColor);
+
+    var isPlay = state.phase === "play" && replayIndex === null;
+    el("topStrip").classList.toggle("active-turn", isPlay && state.turn === topColor);
+    el("bottomStrip").classList.toggle("active-turn", isPlay && state.turn === bottomColor);
+
+    var inCheckNow = isPlay && E.isInCheck(state.board, state.turn, state.mutation);
+    boardFrame.classList.toggle("in-check-frame", inCheckNow);
+
+    // Closed reserve card pips for top player (and opponent)
+    var topResEl = el("topReserveSlots");
+    topResEl.innerHTML = "";
+    if (state.phase === "play" || state.phase === "over") {
+      var topResCount = state.reserves[topColor].length;
+      for (var i = 0; i < topResCount; i++) {
+        topResEl.innerHTML += '<span class="closed-card-pip">?</span>';
+      }
+    }
+
+    var topCapEl = el("topCaptured");
+    var botCapEl = el("bottomCaptured");
+    topCapEl.innerHTML = "";
+    botCapEl.innerHTML = "";
 
     if (state.phase === "play" || state.phase === "over") {
       bar.classList.remove("hidden");
       var bal = E.getMaterialBalance(state.board);
-      var pct = Math.max(15, Math.min(85, 50 + bal.diff * 3.5));
+      var diffPerspective = boardFlipped ? -bal.diff : bal.diff;
+      var pct = Math.max(15, Math.min(85, 50 + diffPerspective * 3.5));
       fill.style.width = String(pct) + "%";
 
-      capBar.classList.remove("hidden");
-      el("capturedLabel").textContent = i18n.t("capturedLabel");
-      var capW = el("capturedByWhite");
-      var capB = el("capturedByBlack");
-      capW.innerHTML = "";
-      capB.innerHTML = "";
-      (state.captured ? state.captured.w : []).forEach(function (t) {
-        capW.innerHTML += createPieceSvg(t, E.BLACK);
+      var topVictimColor = topColor === E.WHITE ? E.BLACK : E.WHITE;
+      var botVictimColor = bottomColor === E.WHITE ? E.BLACK : E.WHITE;
+      (state.captured ? state.captured[topColor] : []).forEach(function (t) {
+        topCapEl.innerHTML += createPieceSvg(t, topVictimColor);
       });
-      (state.captured ? state.captured.b : []).forEach(function (t) {
-        capB.innerHTML += createPieceSvg(t, E.WHITE);
+      (state.captured ? state.captured[bottomColor] : []).forEach(function (t) {
+        botCapEl.innerHTML += createPieceSvg(t, botVictimColor);
       });
     } else {
       fill.style.width = "50%";
-      capBar.classList.add("hidden");
     }
   }
 
@@ -936,46 +986,48 @@
   }
 
   function renderSidePanels() {
-    var statsPanel = el("statsPanel");
-    if (statsVisible) {
-      el("statsTitle").textContent = i18n.t("statsTitle");
-      el("statsResetBtn").textContent = i18n.t("statsReset");
-      var st = loadStats();
-      el("statsGrid").innerHTML =
-        '<div class="stat-cell"><span class="kicker">' + i18n.t("statsPlayed") + '</span><span class="stat-val">' + String(st.played || 0) + "</span></div>" +
-        '<div class="stat-cell"><span class="kicker">' + i18n.t("statsWins") + '</span><span class="stat-val">' + String(st.wins || 0) + "</span></div>" +
-        '<div class="stat-cell"><span class="kicker">' + i18n.t("statsBestMate") + '</span><span class="stat-val">' + (st.bestMatePlies ? String(st.bestMatePlies) : "-") + "</span></div>" +
-        '<div class="stat-cell"><span class="kicker">' + i18n.t("statsMerges") + '</span><span class="stat-val">' + String(st.merges || 0) + "</span></div>";
-      statsPanel.classList.remove("hidden");
-    } else {
-      statsPanel.classList.add("hidden");
-    }
+    // Drawer tabs
+    el("tabLogBtn").textContent = i18n.t("tabLog");
+    el("tabRulesBtn").textContent = i18n.t("tabRules");
+    el("tabStatsBtn").textContent = i18n.t("tabStats");
 
-    var introPanel = el("introPanel");
-    if (introVisible) {
-      el("introTitle").textContent = i18n.t("introTitle");
-      el("introRule1").textContent = i18n.t("introRule1");
-      el("introRule2").textContent = i18n.t("introRule2");
-      el("introRule3").textContent = i18n.t("introRule3");
-      el("introDismissBtn").textContent = i18n.t("introDismiss");
-      introPanel.classList.remove("hidden");
-    } else {
-      introPanel.classList.add("hidden");
-    }
+    el("tabLogBtn").classList.toggle("active", activeDrawerTab === "log");
+    el("tabRulesBtn").classList.toggle("active", activeDrawerTab === "rules");
+    el("tabStatsBtn").classList.toggle("active", activeDrawerTab === "stats");
+
+    el("tabLogBody").classList.toggle("hidden", activeDrawerTab !== "log");
+    el("tabRulesBody").classList.toggle("hidden", activeDrawerTab !== "rules");
+    el("tabStatsBody").classList.toggle("hidden", activeDrawerTab !== "stats");
+
+    el("introTitle").textContent = i18n.t("introTitle");
+    el("introRule1").textContent = i18n.t("introRule1");
+    el("introRule2").textContent = i18n.t("introRule2");
+    el("introRule3").textContent = i18n.t("introRule3");
+
+    el("statsTitle").textContent = i18n.t("statsTitle");
+    el("statsResetBtn").textContent = i18n.t("statsReset");
+    var st = loadStats();
+    el("statsGrid").innerHTML =
+      '<div class="stat-cell"><span class="kicker">' + i18n.t("statsPlayed") + '</span><span class="stat-val">' + String(st.played || 0) + "</span></div>" +
+      '<div class="stat-cell"><span class="kicker">' + i18n.t("statsWins") + '</span><span class="stat-val">' + String(st.wins || 0) + "</span></div>" +
+      '<div class="stat-cell"><span class="kicker">' + i18n.t("statsBestMate") + '</span><span class="stat-val">' + (st.bestMatePlies ? String(st.bestMatePlies) : "-") + "</span></div>" +
+      '<div class="stat-cell"><span class="kicker">' + i18n.t("statsMerges") + '</span><span class="stat-val">' + String(st.merges || 0) + "</span></div>";
 
     renderOnlinePanel();
 
     var setupColor = getActiveSetupColor();
+    var deckPanel = el("deckPanel");
     var deckTray = el("deckTray");
     var setupControls = el("setupControlsPanel");
     var reservePanel = el("reservePanel");
     var hintLine = el("hintLine");
     var errorLine = el("errorLine");
 
-    el("deckLabel").textContent = i18n.t("deckLabel");
+    el("deckLabel").textContent = i18n.t("setupTrayTitle");
     deckTray.innerHTML = "";
 
     if (setupColor || (playMode === "online" && state.phase === "setup_online")) {
+      deckPanel.classList.remove("hidden");
       var activeSetup = setupColor || myOnlineColor;
       setupControls.classList.toggle("hidden", onlineWaiting || !activeSetup);
       reservePanel.classList.add("hidden");
@@ -988,7 +1040,7 @@
           var btn = document.createElement("button");
           btn.type = "button";
           btn.className = "tray-piece" + (selectedSetupIndex === idx ? " selected" : "");
-          btn.innerHTML = createPieceSvg(type, activeSetup);
+          btn.innerHTML = createCardHtml(type, activeSetup);
           btn.title = i18n.t("piece" + type);
           if (!onlineWaiting) {
             attachPointerDrag(
@@ -1027,19 +1079,16 @@
           ? i18n.t("clickSquareToPlace")
           : i18n.t("setupHint");
     } else {
+      deckPanel.classList.add("hidden");
       setupControls.classList.add("hidden");
       reservePanel.classList.remove("hidden");
-      el("deckCount").textContent = String(state.deck.length);
 
-      state.deck.forEach(function (type) {
-        var chip = document.createElement("div");
-        chip.className = "tray-piece";
-        chip.innerHTML = createPieceSvg(type, E.WHITE);
-        chip.title = i18n.t("piece" + type);
-        deckTray.appendChild(chip);
-      });
-
-      var viewColor = playMode === "online" && myOnlineColor ? myOnlineColor : state.turn;
+      var viewColor =
+        playMode === "online" && myOnlineColor
+          ? myOnlineColor
+          : playMode === "vs_ai"
+          ? E.WHITE
+          : state.turn;
       var oppColor = viewColor === E.WHITE ? E.BLACK : E.WHITE;
       var myReserve = state.reserves[viewColor];
       var oppReserve = state.reserves[oppColor];
@@ -1062,7 +1111,7 @@
           var rBtn = document.createElement("button");
           rBtn.type = "button";
           rBtn.className = "tray-piece" + (selectedReserveIndex === idx ? " selected" : "");
-          rBtn.innerHTML = createPieceSvg(type, viewColor);
+          rBtn.innerHTML = createCardHtml(type, viewColor);
           rBtn.title = i18n.t("piece" + type);
           if (canInteractBoard() && state.phase === "play") {
             attachPointerDrag(
@@ -1584,6 +1633,7 @@
     clearSelection();
     selectedSetupIndex = 0;
     render();
+    triggerMutationFlash();
   });
 
   el("soundBtn").addEventListener("click", function () {
@@ -1591,8 +1641,18 @@
     render();
   });
 
-  el("statsBtn").addEventListener("click", function () {
-    statsVisible = !statsVisible;
+  el("tabLogBtn").addEventListener("click", function () {
+    activeDrawerTab = "log";
+    render();
+  });
+
+  el("tabRulesBtn").addEventListener("click", function () {
+    activeDrawerTab = "rules";
+    render();
+  });
+
+  el("tabStatsBtn").addEventListener("click", function () {
+    activeDrawerTab = "stats";
     render();
   });
 
@@ -1630,19 +1690,6 @@
     render();
   });
 
-  el("helpBtn").addEventListener("click", function () {
-    introVisible = !introVisible;
-    render();
-  });
-
-  el("introDismissBtn").addEventListener("click", function () {
-    introVisible = false;
-    try {
-      global.localStorage.setItem("neochess_intro_seen", "1");
-    } catch (e) {}
-    render();
-  });
-
   function startRematch(keepSameSeed) {
     cancelAiTurn();
     replayIndex = null;
@@ -1666,6 +1713,7 @@
     clearSelection();
     selectedSetupIndex = 0;
     render();
+    triggerMutationFlash();
   }
 
   el("rematchSameBtn").addEventListener("click", function () {
@@ -1764,6 +1812,7 @@
       E.confirmSetup(state, E.WHITE);
       AI.setupBlindArmy(state, E.BLACK);
       E.confirmSetup(state, E.BLACK);
+      activeDrawerTab = "log";
       clearSelection();
       render();
       scheduleAiTurn();

@@ -3,7 +3,7 @@
  * Copyright (C) 2026 r0madeus
  * Licensed under GNU GPLv3.
  */
-var CACHE_NAME = "neochess-v4";
+var CACHE_NAME = "neochess-v5";
 var ASSETS = [
   "./",
   "./index.html",

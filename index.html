@@ -28,37 +28,30 @@
           <button type="button" id="modeHotseatBtn">Aynı Cihaz</button>
           <button type="button" id="modeOnlineBtn">Online PvP</button>
         </div>
-        <div class="seed-box" title="Seed">
-          <span class="kicker" id="seedLabel">TOHUM</span>
-          <code id="seedValue" class="mono">0</code>
-        </div>
         <button type="button" class="btn-ghost" id="dailyBtn">Günlük</button>
-        <button type="button" class="btn-ghost" id="statsBtn">Skor</button>
         <button type="button" class="btn-ghost" id="soundBtn">SES: AÇIK</button>
-        <button type="button" class="btn-ghost" id="helpBtn" title="How to play">?</button>
         <button type="button" class="btn-ghost" id="langBtn">EN</button>
         <button type="button" class="btn-secondary" id="newMatchBtn">Yeni Maç</button>
       </div>
     </header>
 
     <main class="workspace">
-      <section class="board-column">
-        <div class="status-bar">
-          <span class="phase-pill mono" id="phaseLabel">DİZİLİM // BEYAZ</span>
-          <span class="turn-text" id="turnLabel"></span>
-          <div class="status-actions">
-            <button type="button" class="btn-ghost compact-btn" id="threatBtn">Tehdit: KAPALI</button>
-            <button type="button" class="btn-ghost compact-btn" id="flipBtn">Çevir</button>
-            <span class="alert-badge mono hidden" id="checkBadge">ŞAH</span>
+      <section class="arena-column">
+        <div class="mutation-card" id="mutationBar">
+          <span class="mutation-pill mono" id="mutationLabel">MUTASYON</span>
+          <span class="mutation-desc" id="mutationDesc"></span>
+        </div>
+
+        <div class="player-strip" id="topStrip">
+          <div class="strip-identity">
+            <span class="turn-pip" id="topTurnPip"></span>
+            <span class="strip-name mono" id="topPlayerName">SİYAH</span>
+            <span class="strip-meta mono" id="topReserveSlots"></span>
           </div>
+          <div class="strip-captured" id="topCaptured"></div>
         </div>
 
-        <div class="mutation-bar" id="mutationBar">
-          <span class="kicker mono" id="mutationLabel">MUTASYON</span>
-          <span class="muted-text small" id="mutationDesc"></span>
-        </div>
-
-        <div class="board-frame">
+        <div class="board-frame" id="boardFrame">
           <div class="material-bar" id="materialBar" title="Material Balance">
             <div class="material-fill" id="materialFill"></div>
           </div>
@@ -96,12 +89,23 @@
           </div>
         </div>
 
-        <div class="captured-bar hidden" id="capturedBar">
-          <span class="kicker" id="capturedLabel">ALINAN TAŞLAR</span>
-          <div class="captured-groups">
-            <div class="captured-list" id="capturedByWhite"></div>
-            <div class="captured-list" id="capturedByBlack"></div>
+        <div class="player-strip player-strip-bottom" id="bottomStrip">
+          <div class="strip-identity">
+            <span class="turn-pip" id="bottomTurnPip"></span>
+            <span class="strip-name mono" id="bottomPlayerName">BEYAZ</span>
+            <span class="alert-badge mono hidden" id="checkBadge">ŞAH</span>
           </div>
+          <div class="strip-captured" id="bottomCaptured"></div>
+          <div class="strip-actions">
+            <button type="button" class="btn-ghost compact-btn" id="threatBtn">Tehdit: KAPALI</button>
+            <button type="button" class="btn-ghost compact-btn" id="flipBtn">Çevir</button>
+          </div>
+        </div>
+
+        <div class="status-footer">
+          <span class="phase-pill mono" id="phaseLabel">DİZİLİM // BEYAZ</span>
+          <span class="turn-text" id="turnLabel"></span>
+          <span class="seed-inline mono"><span id="seedLabel">TOHUM</span> <code id="seedValue">0</code></span>
         </div>
 
         <p class="hint-line" id="hintLine"></p>
@@ -109,24 +113,32 @@
       </section>
 
       <aside class="side-column">
-        <div class="panel hidden" id="statsPanel">
+        <div class="panel" id="deckPanel">
           <div class="panel-header">
-            <span class="kicker" id="statsTitle">YEREL İSTATİSTİK</span>
-            <button type="button" class="btn-ghost compact-btn" id="statsResetBtn">Sıfırla</button>
+            <span class="kicker" id="deckLabel">ORDUNU DİZ</span>
+            <span class="mono count-tag" id="deckCount">8</span>
           </div>
-          <div class="stats-grid mono" id="statsGrid"></div>
+          <div class="piece-tray" id="deckTray"></div>
+          <div id="setupControlsPanel" class="setup-controls-wrap">
+            <div class="setup-actions">
+              <button type="button" class="btn-ghost" id="autoFillBtn">Otomatik Diz</button>
+              <button type="button" class="btn-ghost" id="clearSetupBtn">Temizle</button>
+            </div>
+            <button type="button" class="btn-primary full-width" id="confirmSetupBtn">Dizilimi Kilitle</button>
+          </div>
         </div>
 
-        <div class="panel intro-panel hidden" id="introPanel">
+        <div class="panel hidden" id="reservePanel">
           <div class="panel-header">
-            <span class="kicker" id="introTitle">NASIL OYNANIR</span>
-            <button type="button" class="btn-ghost compact-btn" id="introDismissBtn">Anladım</button>
+            <span class="kicker" id="reserveLabel">YEDEK TAŞLAR</span>
+            <span class="mono count-tag" id="reserveCount">0</span>
           </div>
-          <ul class="intro-list">
-            <li id="introRule1"></li>
-            <li id="introRule2"></li>
-            <li id="introRule3"></li>
-          </ul>
+          <div class="piece-tray" id="reserveTray"></div>
+          <p class="muted-text small" id="reserveHint"></p>
+          <div class="opp-reserve-row">
+            <span class="kicker" id="oppReserveLabel">RAKİP YEDEK</span>
+            <span class="mono" id="oppReserveValue">0</span>
+          </div>
         </div>
 
         <div class="panel online-panel hidden" id="onlinePanel">
@@ -191,46 +203,44 @@
           </details>
         </div>
 
-        <div class="panel">
-          <div class="panel-header">
-            <span class="kicker" id="deckLabel">AYNA DESTE</span>
-            <span class="mono count-tag" id="deckCount">8</span>
+        <div class="panel drawer-panel">
+          <div class="drawer-tabs" role="tablist">
+            <button type="button" class="drawer-tab" id="tabLogBtn">Kayıt</button>
+            <button type="button" class="drawer-tab" id="tabRulesBtn">Kurallar</button>
+            <button type="button" class="drawer-tab" id="tabStatsBtn">Skor</button>
+            <span class="mono count-tag" id="moveCount">0</span>
           </div>
-          <div class="piece-tray" id="deckTray"></div>
-        </div>
 
-        <div class="panel" id="setupControlsPanel">
-          <div class="setup-actions">
-            <button type="button" class="btn-ghost" id="autoFillBtn">Otomatik Diz</button>
-            <button type="button" class="btn-ghost" id="clearSetupBtn">Temizle</button>
-          </div>
-          <button type="button" class="btn-primary full-width" id="confirmSetupBtn">Dizilimi Kilitle</button>
-        </div>
-
-        <div class="panel hidden" id="reservePanel">
-          <div class="panel-header">
-            <span class="kicker" id="reserveLabel">YEDEK TAŞLAR</span>
-            <span class="mono count-tag" id="reserveCount">0</span>
-          </div>
-          <div class="piece-tray" id="reserveTray"></div>
-          <p class="muted-text small" id="reserveHint"></p>
-          <div class="opp-reserve-row">
-            <span class="kicker" id="oppReserveLabel">RAKİP YEDEK</span>
-            <span class="mono" id="oppReserveValue">0</span>
-          </div>
-        </div>
-
-        <div class="panel log-panel">
-          <div class="panel-header">
-            <span class="kicker" id="logLabel">KAYIT</span>
-            <div class="replay-nav">
-              <button type="button" class="btn-ghost compact-btn hidden" id="replayPrevBtn">&lt;</button>
-              <button type="button" class="btn-ghost compact-btn hidden" id="replayNextBtn">&gt;</button>
-              <button type="button" class="btn-ghost compact-btn hidden" id="replayLiveBtn">Son</button>
-              <span class="mono count-tag" id="moveCount">0</span>
+          <div id="tabLogBody">
+            <div class="replay-bar">
+              <span class="kicker" id="logLabel">KAYIT</span>
+              <div class="replay-nav">
+                <button type="button" class="btn-ghost compact-btn hidden" id="replayPrevBtn">&lt;</button>
+                <button type="button" class="btn-ghost compact-btn hidden" id="replayNextBtn">&gt;</button>
+                <button type="button" class="btn-ghost compact-btn hidden" id="replayLiveBtn">Son</button>
+              </div>
             </div>
+            <ol class="move-log mono" id="moveLog"></ol>
           </div>
-          <ol class="move-log mono" id="moveLog"></ol>
+
+          <div id="tabRulesBody" class="hidden">
+            <div class="panel-header">
+              <span class="kicker" id="introTitle">NASIL OYNANIR</span>
+            </div>
+            <ul class="intro-list">
+              <li id="introRule1"></li>
+              <li id="introRule2"></li>
+              <li id="introRule3"></li>
+            </ul>
+          </div>
+
+          <div id="tabStatsBody" class="hidden">
+            <div class="panel-header">
+              <span class="kicker" id="statsTitle">YEREL İSTATİSTİK</span>
+              <button type="button" class="btn-ghost compact-btn" id="statsResetBtn">Sıfırla</button>
+            </div>
+            <div class="stats-grid mono" id="statsGrid"></div>
+          </div>
         </div>
       </aside>
     </main>
