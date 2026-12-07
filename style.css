@@ -221,6 +221,16 @@ button:focus-visible {
   min-height: 38px;
 }
 
+.mutation-bar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .phase-pill {
   font-size: 11px;
   color: var(--ink-secondary);
@@ -323,6 +333,15 @@ button:focus-visible {
   inset: 4px;
   border-radius: var(--r-xs);
   border: 2px solid var(--signal-rec);
+  pointer-events: none;
+}
+
+.square.legal-special::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: var(--r-xs);
+  border: 2px dashed var(--status-ok);
   pointer-events: none;
 }
 

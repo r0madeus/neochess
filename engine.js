@@ -8,10 +8,12 @@
 
   var ROWS = 6;
   var COLS = 6;
-  var MAX_RESERVE = 2;
+  var DEFAULT_MAX_RESERVE = 2;
   var WHITE = "w";
   var BLACK = "b";
   var FILES = ["a", "b", "c", "d", "e", "f"];
+  var PIECE_VALUES = { K: 0, Q: 9, R: 5, B: 3, N: 3, P: 1 };
+  var MUTATIONS = ["DEPLOY_MID", "PAWN_RETREAT", "ROYAL_SWAP", "OPEN_RESERVE"];
 
   function mulberry32(seed) {
     var a = seed >>> 0;
@@ -55,57 +57,86 @@
     return r === 0 || r === 1;
   }
 
+  function isDeployRow(color, r, mutation) {
+    if (isSetupRow(color, r)) return true;
+    if (mutation === "DEPLOY_MID" && (r === 2 || r === 3)) return true;
+    return false;
+  }
+
+  function getMaxReserve(mutation) {
+    return mutation === "OPEN_RESERVE" ? 3 : DEFAULT_MAX_RESERVE;
+  }
+
   function coordToAlgebraic(r, c) {
     return FILES[c] + String(ROWS - r);
   }
 
+  function deckMaterialValue(deck) {
+    var sum = 0;
+    for (var i = 0; i < deck.length; i++) {
+      sum += PIECE_VALUES[deck[i]] || 0;
+    }
+    return sum;
+  }
+
   /**
-   * Generates a mirrored deck of 8 pieces (1 King + 7 variable pieces).
-   * Guarantees at least one mating-capable heavy/minor piece or pawn mix.
+   * Generates a mirrored 8-piece deck (1 King + >=2 Pawns + balanced 16-26 material)
+   * and a deterministic match mutation from the same seed.
    */
   function generateMirroredDeck(seedInput) {
     var seed = typeof seedInput === "number" ? seedInput >>> 0 : (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
     var rng = mulberry32(seed);
+    var mutation = MUTATIONS[Math.floor(rng() * MUTATIONS.length)];
 
-    var counts = { K: 1, Q: 0, R: 0, B: 0, N: 0, P: 0 };
-    var pool = ["Q", "R", "R", "B", "B", "N", "N", "N", "P", "P", "P", "P"];
-    var deck = ["K"];
+    var bestDeck = null;
+    for (var attempt = 0; attempt < 40; attempt++) {
+      var counts = { K: 1, Q: 0, R: 0, B: 0, N: 0, P: 2 };
+      var deck = ["K", "P", "P"];
 
-    // Guarantee at least 1 heavy or 2 minor pieces so checkmate is achievable.
-    var starterRoll = rng();
-    if (starterRoll < 0.35) {
-      deck.push("Q");
-      counts.Q++;
-    } else if (starterRoll < 0.72) {
-      deck.push("R");
-      counts.R++;
-    } else {
-      deck.push("B", "N");
-      counts.B++;
-      counts.N++;
-    }
+      // Guarantee a mating core
+      var starterRoll = rng();
+      if (starterRoll < 0.34) {
+        deck.push("Q");
+        counts.Q++;
+      } else if (starterRoll < 0.72) {
+        deck.push("R");
+        counts.R++;
+      } else {
+        deck.push("B", "N");
+        counts.B++;
+        counts.N++;
+      }
 
-    var safety = 0;
-    while (deck.length < 8 && safety < 100) {
-      safety++;
-      var pick = pool[Math.floor(rng() * pool.length)];
-      if (pick === "Q" && counts.Q >= 1) continue;
-      if (pick === "R" && counts.R >= 2) continue;
-      if (pick === "B" && counts.B >= 2) continue;
-      if (pick === "N" && counts.N >= 3) continue;
-      if (pick === "P" && counts.P >= 4) continue;
-      deck.push(pick);
-      counts[pick]++;
+      var pool = ["Q", "R", "R", "B", "B", "N", "N", "N", "P", "P", "P"];
+      var safety = 0;
+      while (deck.length < 8 && safety < 80) {
+        safety++;
+        var pick = pool[Math.floor(rng() * pool.length)];
+        if (pick === "Q" && counts.Q >= 1) continue;
+        if (pick === "R" && counts.R >= 2) continue;
+        if (pick === "B" && counts.B >= 2) continue;
+        if (pick === "N" && counts.N >= 3) continue;
+        if (pick === "P" && counts.P >= 4) continue;
+        deck.push(pick);
+        counts[pick]++;
+      }
+
+      var value = deckMaterialValue(deck);
+      bestDeck = deck;
+      if (value >= 16 && value <= 26) {
+        break;
+      }
     }
 
     var order = { K: 0, Q: 1, R: 2, B: 3, N: 4, P: 5 };
-    deck.sort(function (a, b) {
+    bestDeck.sort(function (a, b) {
       return order[a] - order[b];
     });
 
     return {
       seed: seed,
-      pieces: deck
+      pieces: bestDeck,
+      mutation: mutation
     };
   }
 
@@ -122,7 +153,6 @@
   }
 
   function isSquareAttacked(board, targetR, targetC, byColor) {
-    // Pawns
     var pawnDir = byColor === WHITE ? -1 : 1;
     var pr = targetR - pawnDir;
     if (isInside(pr, targetC - 1)) {
@@ -134,7 +164,6 @@
       if (p2 && p2.color === byColor && p2.type === "P") return true;
     }
 
-    // Knights
     var knightD = [
       [-2, -1], [-2, 1], [-1, -2], [-1, 2],
       [1, -2], [1, 2], [2, -1], [2, 1]
@@ -148,7 +177,6 @@
       }
     }
 
-    // Kings
     for (var dr = -1; dr <= 1; dr++) {
       for (var dc = -1; dc <= 1; dc++) {
         if (dr === 0 && dc === 0) continue;
@@ -161,7 +189,6 @@
       }
     }
 
-    // Orthogonal rays (Rook / Queen)
     var ortho = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     for (var o = 0; o < ortho.length; o++) {
       var r = targetR + ortho[o][0];
@@ -177,7 +204,6 @@
       }
     }
 
-    // Diagonal rays (Bishop / Queen)
     var diag = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
     for (var d = 0; d < diag.length; d++) {
       var rr = targetR + diag[d][0];
@@ -203,12 +229,13 @@
     return isSquareAttacked(board, king.r, king.c, enemy);
   }
 
-  function getPseudoMovesForPiece(board, r, c) {
+  function getPseudoMovesForPiece(board, r, c, stateOpt) {
     var piece = board[r][c];
     if (!piece) return [];
     var moves = [];
     var color = piece.color;
     var enemy = color === WHITE ? BLACK : WHITE;
+    var mutation = stateOpt ? stateOpt.mutation : null;
 
     function addSlide(dirs) {
       for (var i = 0; i < dirs.length; i++) {
@@ -236,11 +263,31 @@
       if (isInside(fwdR, c) && !board[fwdR][c]) {
         moves.push({ fromR: r, fromC: c, toR: fwdR, toC: c });
       }
+      if (mutation === "PAWN_RETREAT") {
+        var backR = r - dir;
+        if (isInside(backR, c) && !board[backR][c]) {
+          moves.push({ fromR: r, fromC: c, toR: backR, toC: c });
+        }
+      }
       var capCols = [c - 1, c + 1];
       for (var k = 0; k < capCols.length; k++) {
         var cc = capCols[k];
         if (isInside(fwdR, cc) && board[fwdR][cc] && board[fwdR][cc].color === enemy) {
           moves.push({ fromR: r, fromC: c, toR: fwdR, toC: cc, capture: true });
+        }
+      }
+      // Adjacent friendly Pawn Merge (8-connected)
+      for (var mdr = -1; mdr <= 1; mdr++) {
+        for (var mdc = -1; mdc <= 1; mdc++) {
+          if (mdr === 0 && mdc === 0) continue;
+          var mr = r + mdr;
+          var mc = c + mdc;
+          if (isInside(mr, mc)) {
+            var mp = board[mr][mc];
+            if (mp && mp.color === color && mp.type === "P") {
+              moves.push({ fromR: r, fromC: c, toR: mr, toC: mc, merge: true });
+            }
+          }
         }
       }
     } else if (piece.type === "N") {
@@ -268,6 +315,11 @@
         [-1, 0], [1, 0], [0, -1], [0, 1]
       ]);
     } else if (piece.type === "K") {
+      var canSwap =
+        mutation === "ROYAL_SWAP" &&
+        stateOpt &&
+        stateOpt.royalSwapUsed &&
+        !stateOpt.royalSwapUsed[color];
       for (var dr = -1; dr <= 1; dr++) {
         for (var dc = -1; dc <= 1; dc++) {
           if (dr === 0 && dc === 0) continue;
@@ -277,6 +329,8 @@
             var kt = board[kr][kc];
             if (!kt || kt.color === enemy) {
               moves.push({ fromR: r, fromC: c, toR: kr, toC: kc, capture: Boolean(kt) });
+            } else if (canSwap && kt.color === color && kt.type !== "K") {
+              moves.push({ fromR: r, fromC: c, toR: kr, toC: kc, swap: true });
             }
           }
         }
@@ -286,30 +340,48 @@
     return moves;
   }
 
-  function applyBoardMove(board, move, promotionType) {
+  function applyBoardMove(board, move, transformType) {
     var next = cloneBoard(board);
     var moving = next[move.fromR][move.fromC];
+
+    if (move.swap) {
+      var partner = next[move.toR][move.toC];
+      next[move.toR][move.toC] = { color: moving.color, type: moving.type };
+      next[move.fromR][move.fromC] = { color: partner.color, type: partner.type };
+      return next;
+    }
+
+    if (move.merge) {
+      next[move.fromR][move.fromC] = null;
+      var mergeTarget = transformType && (transformType === "R" || transformType === "B" || transformType === "N")
+        ? transformType
+        : "N";
+      next[move.toR][move.toC] = { color: moving.color, type: mergeTarget };
+      return next;
+    }
+
     next[move.fromR][move.fromC] = null;
     var finalType = moving.type;
     if (moving.type === "P" && (move.toR === 0 || move.toR === ROWS - 1)) {
-      finalType = promotionType || "Q";
+      finalType = transformType || "Q";
     }
     next[move.toR][move.toC] = { color: moving.color, type: finalType };
     return next;
   }
 
-  function getLegalBoardMoves(board, color) {
+  function getLegalBoardMoves(board, color, stateOpt) {
     var legal = [];
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
         var p = board[r][c];
         if (!p || p.color !== color) continue;
-        var pseudo = getPseudoMovesForPiece(board, r, c);
+        var pseudo = getPseudoMovesForPiece(board, r, c, stateOpt);
         for (var i = 0; i < pseudo.length; i++) {
           var m = pseudo[i];
           var target = board[m.toR][m.toC];
-          if (target && target.type === "K") continue;
-          var nextBoard = applyBoardMove(board, m, "Q");
+          if (target && target.type === "K" && !m.swap) continue;
+          var testTransform = m.merge ? "N" : "Q";
+          var nextBoard = applyBoardMove(board, m, testTransform);
           if (!isInCheck(nextBoard, color)) {
             legal.push(m);
           }
@@ -319,7 +391,7 @@
     return legal;
   }
 
-  function getLegalDeploys(board, color, reserve) {
+  function getLegalDeploys(board, color, reserve, mutation) {
     if (!reserve || reserve.length === 0) return [];
     var deploys = [];
     var seenTypes = {};
@@ -328,7 +400,7 @@
       if (seenTypes[type]) continue;
       seenTypes[type] = true;
       for (var r = 0; r < ROWS; r++) {
-        if (!isSetupRow(color, r)) continue;
+        if (!isDeployRow(color, r, mutation)) continue;
         for (var c = 0; c < COLS; c++) {
           if (board[r][c]) continue;
           var next = cloneBoard(board);
@@ -358,10 +430,12 @@
 
   function createMatch(seedInput) {
     var generated = generateMirroredDeck(seedInput);
-    var state = {
+    return {
       seed: generated.seed,
       deck: generated.pieces.slice(),
-      phase: "setup_w", // setup_w | privacy | setup_b | play | over
+      mutation: generated.mutation,
+      royalSwapUsed: { w: false, b: false },
+      phase: "setup_w",
       turn: WHITE,
       board: createEmptyBoard(),
       setupBoards: {
@@ -377,11 +451,10 @@
         b: []
       },
       revealCheckNote: false,
-      winner: null, // "w" | "b" | "draw" | null
-      endReason: null, // "checkmate" | "stalemate" | "insufficient" | null
+      winner: null,
+      endReason: null,
       history: []
     };
-    return state;
   }
 
   function placeSetupPiece(state, color, unplacedIndex, r, c) {
@@ -408,9 +481,9 @@
   function autoFillSetup(state, color, keepReserveCount) {
     var sb = state.setupBoards[color];
     var pool = state.unplaced[color];
-    var targetReserve = typeof keepReserveCount === "number" ? Math.min(MAX_RESERVE, keepReserveCount) : 1;
+    var maxRes = getMaxReserve(state.mutation);
+    var targetReserve = typeof keepReserveCount === "number" ? Math.min(maxRes, keepReserveCount) : 1;
 
-    // Ensure King is placed first if still in unplaced
     var kingIdx = pool.indexOf("K");
     var validCells = [];
     for (var r = 0; r < ROWS; r++) {
@@ -419,7 +492,6 @@
         if (!sb[r][c]) validCells.push({ r: r, c: c });
       }
     }
-    // Shuffle cells deterministically/randomly
     for (var i = validCells.length - 1; i > 0; i--) {
       var j = Math.floor(Math.random() * (i + 1));
       var tmp = validCells[i];
@@ -459,7 +531,9 @@
   function validateSetup(state, color) {
     var king = findKing(state.setupBoards[color], color);
     if (!king) return { ok: false, error: "kingRequired" };
-    if (state.unplaced[color].length > MAX_RESERVE) return { ok: false, error: "maxReserveError" };
+    if (state.unplaced[color].length > getMaxReserve(state.mutation)) {
+      return { ok: false, error: "maxReserveError" };
+    }
     return { ok: true };
   }
 
@@ -474,7 +548,6 @@
       return { ok: true };
     }
 
-    // Merge both blind setups onto the live board
     state.board = createEmptyBoard();
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
@@ -487,7 +560,6 @@
       }
     }
 
-    // If Black is in check right on reveal (and White is not), Black moves first to resolve it.
     var whiteInCheck = isInCheck(state.board, WHITE);
     var blackInCheck = isInCheck(state.board, BLACK);
     if (blackInCheck && !whiteInCheck) {
@@ -511,8 +583,8 @@
       return;
     }
 
-    var legalMoves = getLegalBoardMoves(state.board, state.turn);
-    var legalDeploys = getLegalDeploys(state.board, state.turn, state.reserves[state.turn]);
+    var legalMoves = getLegalBoardMoves(state.board, state.turn, state);
+    var legalDeploys = getLegalDeploys(state.board, state.turn, state.reserves[state.turn], state.mutation);
     if (legalMoves.length === 0 && legalDeploys.length === 0) {
       state.phase = "over";
       if (isInCheck(state.board, state.turn)) {
@@ -525,9 +597,9 @@
     }
   }
 
-  function executeBoardMove(state, move, promotionType) {
+  function executeBoardMove(state, move, transformType) {
     if (state.phase !== "play") return false;
-    var legal = getLegalBoardMoves(state.board, state.turn);
+    var legal = getLegalBoardMoves(state.board, state.turn, state);
     var found = null;
     for (var i = 0; i < legal.length; i++) {
       var m = legal[i];
@@ -538,9 +610,40 @@
     }
     if (!found) return false;
 
+    if (found.merge) {
+      if (transformType !== "R" && transformType !== "B" && transformType !== "N") {
+        return false;
+      }
+      state.board = applyBoardMove(state.board, found, transformType);
+      state.history.push({
+        color: state.turn,
+        kind: "merge",
+        fromSq: coordToAlgebraic(found.fromR, found.fromC),
+        toSq: coordToAlgebraic(found.toR, found.toC),
+        type: transformType
+      });
+      state.turn = state.turn === WHITE ? BLACK : WHITE;
+      evaluateMatchEnd(state);
+      return true;
+    }
+
+    if (found.swap) {
+      state.royalSwapUsed[state.turn] = true;
+      state.board = applyBoardMove(state.board, found);
+      state.history.push({
+        color: state.turn,
+        kind: "swap",
+        fromSq: coordToAlgebraic(found.fromR, found.fromC),
+        toSq: coordToAlgebraic(found.toR, found.toC)
+      });
+      state.turn = state.turn === WHITE ? BLACK : WHITE;
+      evaluateMatchEnd(state);
+      return true;
+    }
+
     var movingPiece = state.board[found.fromR][found.fromC];
     var isPromo = movingPiece.type === "P" && (found.toR === 0 || found.toR === ROWS - 1);
-    var promo = isPromo ? (promotionType || "Q") : null;
+    var promo = isPromo ? (transformType || "Q") : null;
 
     state.board = applyBoardMove(state.board, found, promo);
     var notation =
@@ -566,7 +669,7 @@
     var color = state.turn;
     var reserve = state.reserves[color];
     if (reserveIndex < 0 || reserveIndex >= reserve.length) return false;
-    if (!isSetupRow(color, toR) || state.board[toR][toC]) return false;
+    if (!isDeployRow(color, toR, state.mutation) || state.board[toR][toC]) return false;
 
     var type = reserve[reserveIndex];
     var next = cloneBoard(state.board);
@@ -590,12 +693,17 @@
   global.NeoChessEngine = {
     ROWS: ROWS,
     COLS: COLS,
-    MAX_RESERVE: MAX_RESERVE,
+    MAX_RESERVE: DEFAULT_MAX_RESERVE,
     WHITE: WHITE,
     BLACK: BLACK,
     FILES: FILES,
+    PIECE_VALUES: PIECE_VALUES,
+    MUTATIONS: MUTATIONS,
+    deckMaterialValue: deckMaterialValue,
+    getMaxReserve: getMaxReserve,
     coordToAlgebraic: coordToAlgebraic,
     isSetupRow: isSetupRow,
+    isDeployRow: isDeployRow,
     isInCheck: isInCheck,
     createMatch: createMatch,
     placeSetupPiece: placeSetupPiece,

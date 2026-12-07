@@ -129,6 +129,69 @@
       assert(h1.length === 64 && h1 === h2, "Commit-Reveal SHA-256 hash is 64-char hex and order-independent");
       assert(h1 !== hTamper, "Commit-Reveal detects tampered reserve/setup");
 
+      // 11. Balanced deck invariants across 10 seeds
+      var allBalanced = true;
+      for (var s = 100; s < 110; s++) {
+        var md = E.createMatch(s);
+        var pCount = md.deck.filter(function (x) { return x === "P"; }).length;
+        var val = E.deckMaterialValue(md.deck);
+        if (pCount < 2 || val < 16 || val > 26) allBalanced = false;
+      }
+      assert(allBalanced, "All 10 seeds have >=2 Pawns and 16-26 material value");
+
+      // 12. Two-pawn merge (R/B/N allowed, Q/K rejected)
+      var mMerge = E.createMatch(200);
+      mMerge.phase = "play";
+      mMerge.turn = "w";
+      mMerge.board[4][2] = { color: "w", type: "P" };
+      mMerge.board[4][3] = { color: "w", type: "P" };
+      mMerge.board[5][5] = { color: "w", type: "K" };
+      mMerge.board[0][5] = { color: "b", type: "K" };
+      mMerge.reserves.w = [];
+      mMerge.reserves.b = [];
+      var qMergeFail = E.executeBoardMove(mMerge, { fromR: 4, fromC: 2, toR: 4, toC: 3 }, "Q");
+      assert(!qMergeFail, "Two-pawn merge rejects Queen");
+      var rMergeOk = E.executeBoardMove(mMerge, { fromR: 4, fromC: 2, toR: 4, toC: 3 }, "R");
+      assert(rMergeOk && mMerge.board[4][2] === null && mMerge.board[4][3].type === "R", "Two-pawn merge creates Rook");
+
+      // 13. Mutations: DEPLOY_MID, PAWN_RETREAT, ROYAL_SWAP, OPEN_RESERVE
+      var mMid = E.createMatch(201);
+      mMid.mutation = "DEPLOY_MID";
+      mMid.phase = "play";
+      mMid.turn = "w";
+      mMid.board[5][5] = { color: "w", type: "K" };
+      mMid.board[0][5] = { color: "b", type: "K" };
+      mMid.reserves.w = ["N"];
+      mMid.reserves.b = [];
+      assert(E.executeDeploy(mMid, 0, 2, 2), "DEPLOY_MID allows deploying onto middle row");
+
+      var mRet = E.createMatch(202);
+      mRet.mutation = "PAWN_RETREAT";
+      mRet.phase = "play";
+      mRet.turn = "w";
+      mRet.board[3][2] = { color: "w", type: "P" };
+      mRet.board[5][5] = { color: "w", type: "K" };
+      mRet.board[0][5] = { color: "b", type: "K" };
+      mRet.reserves.w = [];
+      mRet.reserves.b = [];
+      assert(E.executeBoardMove(mRet, { fromR: 3, fromC: 2, toR: 4, toC: 2 }), "PAWN_RETREAT allows 1-square backward step");
+
+      var mSwap = E.createMatch(203);
+      mSwap.mutation = "ROYAL_SWAP";
+      mSwap.phase = "play";
+      mSwap.turn = "w";
+      mSwap.board[5][2] = { color: "w", type: "K" };
+      mSwap.board[5][3] = { color: "w", type: "R" };
+      mSwap.board[0][5] = { color: "b", type: "K" };
+      mSwap.reserves.w = [];
+      mSwap.reserves.b = [];
+      var swapOk = E.executeBoardMove(mSwap, { fromR: 5, fromC: 2, toR: 5, toC: 3 });
+      assert(swapOk && mSwap.board[5][3].type === "K" && mSwap.board[5][2].type === "R" && mSwap.royalSwapUsed.w === true, "ROYAL_SWAP swaps King with adjacent friendly piece once");
+
+      var mOpen = E.createMatch(204);
+      mOpen.mutation = "OPEN_RESERVE";
+      assert(E.getMaxReserve(mOpen.mutation) === 3, "OPEN_RESERVE allows 3 reserve pieces");
+
       document.getElementById("results").textContent =
         "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");
     })();

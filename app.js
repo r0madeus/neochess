@@ -22,7 +22,7 @@
   var selectedSetupIndex = 0;
   var selectedBoardSq = null; // { r, c }
   var selectedReserveIndex = null;
-  var pendingPromotion = null; // { move }
+  var pendingChoice = null; // { mode: "promo"|"merge", move }
   var lastMoveSquares = null; // { fromR, fromC, toR, toC }
   var errorKey = null;
   var dragPayload = null; // { kind: "setup"|"board"|"reserve", index?, r?, c? }
@@ -150,7 +150,7 @@
     if (!onlineCommits[color]) return false;
     var expectedHash = global.NeoChessP2P.hashSetupCommitment(color, placements, reserve, salt);
     if (expectedHash !== onlineCommits[color]) return false;
-    if (!Array.isArray(reserve) || reserve.length > E.MAX_RESERVE) return false;
+    if (!Array.isArray(reserve) || reserve.length > E.getMaxReserve(state.mutation)) return false;
     if (reserve.indexOf("K") !== -1) return false;
 
     var seenCoords = {};
@@ -294,6 +294,9 @@
   }
 
   function renderStatusBar() {
+    el("mutationLabel").textContent = i18n.t("mutationLabel");
+    el("mutationDesc").textContent = i18n.t("mut_" + state.mutation);
+
     var phaseEl = el("phaseLabel");
     var turnEl = el("turnLabel");
     var checkBadge = el("checkBadge");
@@ -369,14 +372,15 @@
     var legalDeploysForSelected = [];
     if (state.phase === "play" && canInteractBoard()) {
       if (selectedBoardSq) {
-        legalMovesForSelected = E.getLegalBoardMoves(state.board, state.turn).filter(function (m) {
+        legalMovesForSelected = E.getLegalBoardMoves(state.board, state.turn, state).filter(function (m) {
           return m.fromR === selectedBoardSq.r && m.fromC === selectedBoardSq.c;
         });
       } else if (selectedReserveIndex !== null) {
         legalDeploysForSelected = E.getLegalDeploys(
           state.board,
           state.turn,
-          state.reserves[state.turn]
+          state.reserves[state.turn],
+          state.mutation
         ).filter(function (d) {
           return d.reserveIndex === selectedReserveIndex;
         });
@@ -423,15 +427,21 @@
           }
         }
 
-        var isLegalMoveTarget = legalMovesForSelected.some(function (m) {
+        var matchedMove = legalMovesForSelected.find(function (m) {
           return m.toR === r && m.toC === c;
         });
         var isLegalDeployTarget = legalDeploysForSelected.some(function (d) {
           return d.toR === r && d.toC === c;
         });
 
-        if (isLegalMoveTarget || isLegalDeployTarget) {
-          sq.classList.add(piece ? "legal-capture" : "legal-target");
+        if (matchedMove) {
+          if (matchedMove.merge || matchedMove.swap) {
+            sq.classList.add("legal-special");
+          } else {
+            sq.classList.add(piece ? "legal-capture" : "legal-target");
+          }
+        } else if (isLegalDeployTarget) {
+          sq.classList.add("legal-target");
         }
 
         if (piece) {
@@ -639,7 +649,7 @@
     }
 
     if (errorKey) {
-      errorLine.textContent = i18n.t(errorKey);
+      errorLine.textContent = i18n.t(errorKey, { n: E.getMaxReserve(state.mutation) });
       errorLine.classList.remove("hidden");
     } else {
       errorLine.classList.add("hidden");
@@ -663,6 +673,21 @@
             piece: i18n.t("piece" + entry.type),
             sq: entry.sq
           });
+      } else if (entry.kind === "merge") {
+        li.textContent =
+          prefix +
+          i18n.t("moveMerge", {
+            from: entry.fromSq,
+            to: entry.toSq,
+            piece: i18n.t("piece" + entry.type)
+          });
+      } else if (entry.kind === "swap") {
+        li.textContent =
+          prefix +
+          i18n.t("moveSwap", {
+            from: entry.fromSq,
+            to: entry.toSq
+          });
       } else {
         li.textContent = prefix + entry.text;
       }
@@ -684,18 +709,20 @@
     }
 
     var promoOverlay = el("promoOverlay");
-    if (pendingPromotion) {
-      el("promoTitle").textContent = i18n.t("promoteTitle");
+    if (pendingChoice) {
+      el("promoTitle").textContent =
+        pendingChoice.mode === "merge" ? i18n.t("mergeTitle") : i18n.t("promoteTitle");
       var choicesEl = el("promoChoices");
       choicesEl.innerHTML = "";
-      ["Q", "R", "B", "N"].forEach(function (type) {
+      var options = pendingChoice.mode === "merge" ? ["R", "B", "N"] : ["Q", "R", "B", "N"];
+      options.forEach(function (type) {
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "promo-btn";
         btn.innerHTML = createPieceSvg(type, state.turn);
         btn.addEventListener("click", function () {
-          var move = pendingPromotion.move;
-          pendingPromotion = null;
+          var move = pendingChoice.move;
+          pendingChoice = null;
           commitMove(move, type);
         });
         choicesEl.appendChild(btn);
@@ -739,6 +766,28 @@
     return true;
   }
 
+  function tryBoardAction(fromR, fromC, toR, toC) {
+    var matched = E.getLegalBoardMoves(state.board, state.turn, state).find(function (m) {
+      return m.fromR === fromR && m.fromC === fromC && m.toR === toR && m.toC === toC;
+    });
+    if (!matched) return false;
+
+    if (matched.merge) {
+      pendingChoice = { mode: "merge", move: matched };
+      render();
+      return true;
+    }
+
+    var moving = state.board[fromR][fromC];
+    if (moving && moving.type === "P" && (toR === 0 || toR === E.ROWS - 1)) {
+      pendingChoice = { mode: "promo", move: matched };
+      render();
+      return true;
+    }
+
+    return commitMove(matched);
+  }
+
   function onSquareDrop(r, c) {
     var payload = dragPayload;
     dragPayload = null;
@@ -765,22 +814,11 @@
       return;
     }
 
-    if (state.phase !== "play" || pendingPromotion) return;
+    if (state.phase !== "play" || pendingChoice) return;
     if (payload.kind === "reserve") {
       commitDeploy(payload.index, r, c);
     } else if (payload.kind === "board") {
-      var candidate = { fromR: payload.r, fromC: payload.c, toR: r, toC: c };
-      var moving = state.board[payload.r][payload.c];
-      var isLegal = E.getLegalBoardMoves(state.board, state.turn).some(function (m) {
-        return m.fromR === candidate.fromR && m.fromC === candidate.fromC && m.toR === candidate.toR && m.toC === candidate.toC;
-      });
-      if (!isLegal) return;
-      if (moving && moving.type === "P" && (r === 0 || r === E.ROWS - 1)) {
-        pendingPromotion = { move: candidate };
-        render();
-        return;
-      }
-      commitMove(candidate);
+      tryBoardAction(payload.r, payload.c, r, c);
     }
   }
 
@@ -810,7 +848,7 @@
       return;
     }
 
-    if (state.phase !== "play" || pendingPromotion) return;
+    if (state.phase !== "play" || pendingChoice) return;
 
     if (selectedReserveIndex !== null) {
       if (commitDeploy(selectedReserveIndex, r, c)) return;
@@ -823,19 +861,7 @@
         return;
       }
 
-      var moving = state.board[selectedBoardSq.r][selectedBoardSq.c];
-      var candidate = { fromR: selectedBoardSq.r, fromC: selectedBoardSq.c, toR: r, toC: c };
-      var isLegal = E.getLegalBoardMoves(state.board, state.turn).some(function (m) {
-        return m.fromR === candidate.fromR && m.fromC === candidate.fromC && m.toR === candidate.toR && m.toC === candidate.toC;
-      });
-
-      if (isLegal) {
-        if (moving && moving.type === "P" && (r === 0 || r === E.ROWS - 1)) {
-          pendingPromotion = { move: candidate };
-          render();
-          return;
-        }
-        commitMove(candidate);
+      if (tryBoardAction(selectedBoardSq.r, selectedBoardSq.c, r, c)) {
         return;
       }
     }
@@ -860,7 +886,7 @@
     onlineWaiting = false;
     state = E.createMatch();
     lastMoveSquares = null;
-    pendingPromotion = null;
+    pendingChoice = null;
     clearSelection();
     selectedSetupIndex = 0;
     render();
@@ -870,7 +896,7 @@
     playMode = "online";
     state = E.createMatch();
     lastMoveSquares = null;
-    pendingPromotion = null;
+    pendingChoice = null;
     clearSelection();
     render();
   });
@@ -955,7 +981,7 @@
     } else {
       state = E.createMatch();
     }
-    pendingPromotion = null;
+    pendingChoice = null;
     lastMoveSquares = null;
     clearSelection();
     selectedSetupIndex = 0;
