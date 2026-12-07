@@ -289,8 +289,22 @@
       E.executeBoardMove(mBounty, { fromR: 4, fromC: 2, toR: 2, toC: 2 });
       assert(mBounty.bountyClaimed && (mBounty.board[4][0].type === "N" || mBounty.board[4][0].type === "B"), "BOUNTY promotes a friendly Pawn on bounty capture");
 
-      document.getElementById("results").textContent =
-        "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");
+      // 18. MQTT packet framing (including >200-byte payload) & encrypted signaling round-trip
+      var bigPayload = JSON.stringify({ sdp: "v=0\r\n" + new Array(320).join("x"), type: "offer" });
+      var pubPkt = P.mqttPublishPacket("neochess/v1/testtopic", bigPayload);
+      var parsedPkt = P.mqttParsePublish(pubPkt);
+      assert(parsedPkt && parsedPkt.topic === "neochess/v1/testtopic" && parsedPkt.payload === bigPayload, "MQTT PUBLISH packet round-trips >300-byte payload cleanly");
+
+      var code = P.generateRoomCode();
+      assert(code.length === 5, "Room code is 5 characters");
+
+      P.encryptSignalPayload(code, { sdp: "test-sdp-123", type: "offer" }).then(function (enc) {
+        return P.decryptSignalPayload(code, enc);
+      }).then(function (dec) {
+        assert(dec && dec.sdp === "test-sdp-123" && dec.type === "offer", "Signal payload encrypts and decrypts cleanly");
+        document.getElementById("results").textContent =
+          "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");
+      });
     })();
   </script>
 </body>

@@ -138,29 +138,54 @@
             <button type="button" class="btn-secondary" id="joinMatchBtn">Maça Katıl (Siyah)</button>
           </div>
 
-          <div class="hidden" id="hostBox">
-            <p class="muted-text small" id="inviteCodeLabel"></p>
-            <div class="token-row">
-              <textarea class="token-box mono" id="hostInviteOut" readonly></textarea>
-              <button type="button" class="btn-ghost" id="copyInviteBtn">Kopyala</button>
+          <div class="hidden" id="roomHostBox">
+            <div class="room-code-display">
+              <span class="kicker" id="roomCodeLabel">Oda Kodu</span>
+              <strong class="mono room-code-big" id="roomCodeText">-----</strong>
             </div>
-            <p class="muted-text small" id="pasteReplyLabel"></p>
-            <textarea class="token-box mono" id="hostReplyIn"></textarea>
-            <button type="button" class="btn-primary full-width" id="connectReplyBtn">Bağlan</button>
+            <p class="muted-text small" id="roomLinkLabel"></p>
+            <div class="token-row">
+              <input type="text" class="token-input mono" id="roomLinkOut" readonly />
+              <button type="button" class="btn-primary" id="copyRoomLinkBtn">Linki Kopyala</button>
+            </div>
           </div>
 
-          <div class="hidden" id="joinBox">
-            <p class="muted-text small" id="pasteInviteLabel"></p>
-            <textarea class="token-box mono" id="guestInviteIn"></textarea>
-            <button type="button" class="btn-primary full-width" id="acceptInviteBtn">Yanıt Kodu Üret</button>
-            <div class="hidden" id="guestReplyWrap">
-              <p class="muted-text small" id="replyCodeLabel"></p>
-              <div class="token-row">
-                <textarea class="token-box mono" id="guestReplyOut" readonly></textarea>
-                <button type="button" class="btn-ghost" id="copyReplyBtn">Kopyala</button>
-              </div>
+          <div class="hidden" id="roomJoinBox">
+            <p class="muted-text small" id="joinRoomLabel"></p>
+            <div class="token-row">
+              <input type="text" class="token-input mono" id="roomCodeIn" maxlength="10" placeholder="K7M9P" />
+              <button type="button" class="btn-primary" id="joinRoomBtn">Odaya Katıl</button>
             </div>
           </div>
+
+          <details class="manual-fallback" id="manualFallbackBox">
+            <summary class="kicker" id="manualFallbackLabel">Manuel Kod Yedeği (röle engellenirse)</summary>
+            <div class="manual-fallback-inner">
+              <button type="button" class="btn-ghost full-width" id="manualHostBtn">Davet Kodu Üret</button>
+              <div class="hidden" id="hostBox">
+                <p class="muted-text small" id="inviteCodeLabel"></p>
+                <div class="token-row">
+                  <textarea class="token-box mono" id="hostInviteOut" readonly></textarea>
+                  <button type="button" class="btn-ghost" id="copyInviteBtn">Kopyala</button>
+                </div>
+                <p class="muted-text small" id="pasteReplyLabel"></p>
+                <textarea class="token-box mono" id="hostReplyIn"></textarea>
+                <button type="button" class="btn-primary full-width" id="connectReplyBtn">Bağlan</button>
+              </div>
+              <div class="hidden" id="joinBox">
+                <p class="muted-text small" id="pasteInviteLabel"></p>
+                <textarea class="token-box mono" id="guestInviteIn"></textarea>
+                <button type="button" class="btn-primary full-width" id="acceptInviteBtn">Yanıt Kodu Üret</button>
+                <div class="hidden" id="guestReplyWrap">
+                  <p class="muted-text small" id="replyCodeLabel"></p>
+                  <div class="token-row">
+                    <textarea class="token-box mono" id="guestReplyOut" readonly></textarea>
+                    <button type="button" class="btn-ghost" id="copyReplyBtn">Kopyala</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="panel">

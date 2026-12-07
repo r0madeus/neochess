@@ -762,6 +762,51 @@ button:focus-visible {
   align-items: center;
 }
 
+.room-code-display {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--canvas);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+
+.room-code-big {
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  color: var(--ink-primary);
+}
+
+.token-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--canvas);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  padding: 7px 8px;
+  font-size: 12px;
+}
+
+.manual-fallback {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.manual-fallback summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.manual-fallback-inner {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .log-panel {
   max-height: 240px;
 }

@@ -910,6 +910,13 @@
     el("p2pStatusTag").textContent = i18n.t(p2pStatusKey);
     el("hostMatchBtn").textContent = i18n.t("hostMatch");
     el("joinMatchBtn").textContent = i18n.t("joinMatch");
+    el("roomCodeLabel").textContent = i18n.t("roomCodeLabel");
+    el("roomLinkLabel").textContent = i18n.t("roomLinkLabel");
+    el("copyRoomLinkBtn").textContent = i18n.t("copyRoomLink");
+    el("joinRoomLabel").textContent = i18n.t("joinRoomLabel");
+    el("joinRoomBtn").textContent = i18n.t("joinRoomBtn");
+    el("manualFallbackLabel").textContent = i18n.t("manualFallbackLabel");
+    el("manualHostBtn").textContent = i18n.t("createInviteBtn");
     el("inviteCodeLabel").textContent = i18n.t("inviteCodeLabel");
     el("pasteReplyLabel").textContent = i18n.t("pasteReplyLabel");
     el("connectReplyBtn").textContent = i18n.t("connectReplyBtn");
@@ -918,6 +925,14 @@
     el("replyCodeLabel").textContent = i18n.t("replyCodeLabel");
     el("copyInviteBtn").textContent = i18n.t("copyCode");
     el("copyReplyBtn").textContent = i18n.t("copyCode");
+
+    if (p2p.isConnected()) {
+      el("roomHostBox").classList.add("hidden");
+      el("roomJoinBox").classList.add("hidden");
+      el("manualFallbackBox").classList.add("hidden");
+    } else {
+      el("manualFallbackBox").classList.remove("hidden");
+    }
   }
 
   function renderSidePanels() {
@@ -1433,7 +1448,57 @@
     render();
   });
 
+  function startJoinRoom(code) {
+    var clean = String(code || "").trim().toUpperCase();
+    if (!clean) return;
+    el("roomJoinBox").classList.remove("hidden");
+    el("roomHostBox").classList.add("hidden");
+    el("roomCodeIn").value = clean;
+    p2pStatusKey = "p2pJoiningRoom";
+    errorKey = null;
+    render();
+    p2p.joinRoom(clean).catch(function () {
+      errorKey = "p2pError";
+      p2pStatusKey = "p2pIdle";
+      render();
+    });
+  }
+
   el("hostMatchBtn").addEventListener("click", function () {
+    el("roomHostBox").classList.remove("hidden");
+    el("roomJoinBox").classList.add("hidden");
+    el("roomCodeText").textContent = "...";
+    el("roomLinkOut").value = "";
+    p2pStatusKey = "p2pGathering";
+    errorKey = null;
+    render();
+    p2p.hostRoom().then(function (roomCode) {
+      var base = global.location.href.split("#")[0];
+      el("roomCodeText").textContent = roomCode;
+      el("roomLinkOut").value = base + "#room=" + encodeURIComponent(roomCode);
+      p2pStatusKey = "p2pWaitingRoom";
+      render();
+    }).catch(function () {
+      errorKey = "p2pError";
+      p2pStatusKey = "p2pIdle";
+      render();
+    });
+  });
+
+  el("joinMatchBtn").addEventListener("click", function () {
+    el("roomJoinBox").classList.remove("hidden");
+    el("roomHostBox").classList.add("hidden");
+    el("joinBox").classList.remove("hidden");
+    el("hostBox").classList.add("hidden");
+    el("guestReplyWrap").classList.add("hidden");
+    render();
+  });
+
+  el("joinRoomBtn").addEventListener("click", function () {
+    startJoinRoom(el("roomCodeIn").value);
+  });
+
+  el("manualHostBtn").addEventListener("click", function () {
     el("hostBox").classList.remove("hidden");
     el("joinBox").classList.add("hidden");
     el("hostInviteOut").value = "";
@@ -1449,13 +1514,6 @@
       p2pStatusKey = "p2pIdle";
       render();
     });
-  });
-
-  el("joinMatchBtn").addEventListener("click", function () {
-    el("joinBox").classList.remove("hidden");
-    el("hostBox").classList.add("hidden");
-    el("guestReplyWrap").classList.add("hidden");
-    render();
   });
 
   el("acceptInviteBtn").addEventListener("click", function () {
@@ -1484,7 +1542,7 @@
     });
   });
 
-  function wireCopy(btnId, textareaId) {
+  function wireCopy(btnId, textareaId, labelKey) {
     el(btnId).addEventListener("click", function () {
       var ta = el(textareaId);
       ta.select();
@@ -1495,13 +1553,14 @@
       }
       el(btnId).textContent = i18n.t("copied");
       setTimeout(function () {
-        el(btnId).textContent = i18n.t("copyCode");
+        el(btnId).textContent = i18n.t(labelKey || "copyCode");
       }, 1200);
     });
   }
 
-  wireCopy("copyInviteBtn", "hostInviteOut");
-  wireCopy("copyReplyBtn", "guestReplyOut");
+  wireCopy("copyInviteBtn", "hostInviteOut", "copyCode");
+  wireCopy("copyReplyBtn", "guestReplyOut", "copyCode");
+  wireCopy("copyRoomLinkBtn", "roomLinkOut", "copyRoomLink");
 
   el("newMatchBtn").addEventListener("click", function () {
     cancelAiTurn();
@@ -1737,15 +1796,25 @@
     navigator.serviceWorker.register("./sw.js").catch(function () {});
   }
 
-  // Auto-join if opened with #join=<token>
+  // Auto-join if opened with #room=<code> or #join=<token>
   (function checkInviteHash() {
     var hash = global.location.hash || "";
+    if (hash.indexOf("#room=") === 0) {
+      var roomCode = decodeURIComponent(hash.slice(6).split("&")[0]);
+      try {
+        global.history.replaceState(null, "", global.location.href.split("#")[0]);
+      } catch (e) {}
+      playMode = "online";
+      startJoinRoom(roomCode);
+      return;
+    }
     if (hash.indexOf("#join=") === 0) {
       var token = decodeURIComponent(hash.slice(6).split("&")[0]);
       try {
         global.history.replaceState(null, "", global.location.href.split("#")[0]);
       } catch (e) {}
       playMode = "online";
+      el("manualFallbackBox").open = true;
       el("joinBox").classList.remove("hidden");
       el("hostBox").classList.add("hidden");
       el("guestInviteIn").value = token;
