@@ -300,8 +300,9 @@
     var maxRes = E.getMaxReserve(state.mutation);
     var kingPlaced = Boolean(E.findKing(state.setupBoards[color], color));
 
-    // Keep 1 non-Queen piece in reserve when allowed
-    if (kingPlaced && maxRes > 0 && pool.length === 1 && pool[0] !== "Q") {
+    // Keep 1-2 non-Queen pieces in reserve when allowed (more likely in DEPLOY_MID / OPEN_RESERVE)
+    var targetReserve = (state.mutation === "DEPLOY_MID" || state.mutation === "OPEN_RESERVE") ? Math.min(maxRes, 2) : Math.min(maxRes, 1);
+    if (kingPlaced && targetReserve > 0 && pool.length <= targetReserve && pool.indexOf("Q") === -1) {
       return { kind: "finish" };
     }
 
@@ -341,6 +342,8 @@
     var bestSq = emptySquares[0];
     var bestScore = -Infinity;
     var noise = level === "apprentice" ? 35 : level === "tactician" ? 8 : 3;
+    var isCyl = state.mutation === "CYLINDER";
+    var isHill = state.mutation === "KING_HILL";
 
     for (var s = 0; s < emptySquares.length; s++) {
       var sq = emptySquares[s];
@@ -349,17 +352,24 @@
       var defended = E.isSquareAttacked(combined, sq.r, sq.c, color, state.mutation);
 
       if (pieceType === "K") {
-        if (sq.r === backRow) score += 30;
-        if (sq.c >= 1 && sq.c <= 4) score += 14;
+        if (isHill) {
+          if (sq.r === frontRow && !attacked) score += 26;
+          else if (sq.r === backRow) score += 18;
+          if (sq.c === 2 || sq.c === 3) score += 16;
+        } else {
+          if (sq.r === backRow) score += 30;
+          if (isCyl || (sq.c >= 1 && sq.c <= 4)) score += 14;
+        }
         if (attacked) score -= 120;
         if (combined[frontRow][sq.c] && combined[frontRow][sq.c].color === color && combined[frontRow][sq.c].type === "P") {
           score += 22;
         }
       } else if (pieceType === "P") {
         if (sq.r === frontRow) score += 24;
-        if (sq.c === 2 || sq.c === 3) score += 8;
+        if (!isCyl && (sq.c === 2 || sq.c === 3)) score += 8;
+        if (isHill && (sq.c === 2 || sq.c === 3)) score += 12;
+        if (state.mutation === "PHALANX" && sq.r === frontRow) score += 8;
         if (attacked && !defended) score -= 28;
-        // Shield friendly King on same file
         if (combined[backRow][sq.c] && combined[backRow][sq.c].color === color && combined[backRow][sq.c].type === "K") {
           score += 20;
         }
@@ -369,8 +379,13 @@
         } else {
           if (sq.r === frontRow) score += 10;
         }
-        if (sq.c >= 1 && sq.c <= 4) score += 8;
+        if (isCyl || (sq.c >= 1 && sq.c <= 4)) score += 8;
+        if (isHill && (sq.c === 2 || sq.c === 3)) score += 10;
         if (attacked && !defended) score -= (E.PIECE_VALUES[pieceType] || 3) * 15;
+        if (state.mutation === "BOUNTY" && pieceType === state.bountyTarget) {
+          if (sq.r === backRow) score += 18;
+          if (attacked) score -= 30;
+        }
       }
 
       score += (Math.random() - 0.5) * noise;

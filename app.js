@@ -12,9 +12,14 @@
 
   var state = E.createMatch();
   var playMode = "vs_ai"; // "vs_ai" | "hotseat" | "online"
+  var humanAiColor = E.WHITE; // "w" | "b"
   var isDailyMatch = false;
   var aiTimer = null;
   var myOnlineColor = null; // "w" | "b"
+
+  function getAiColor() {
+    return humanAiColor === E.WHITE ? E.BLACK : E.WHITE;
+  }
   var onlineReady = { w: false, b: false };
   var onlineCommits = { w: null, b: null };
   var pendingMyReveal = null; // { color, placements, reserve, salt }
@@ -251,7 +256,7 @@
         return state.turn === myOnlineColor ? myOnlineColor : null;
       }
       if (playMode === "vs_ai") {
-        return state.turn === E.WHITE ? E.WHITE : null;
+        return state.turn === humanAiColor ? humanAiColor : null;
       }
       return state.turn;
     }
@@ -490,7 +495,7 @@
   function getActiveSwapColor() {
     if (playMode === "online") return myOnlineColor;
     if (playMode === "hotseat") return state.phase === "setup_b" ? E.BLACK : E.WHITE;
-    return E.WHITE;
+    return humanAiColor;
   }
 
   function finishSecretSwap(applyChosen) {
@@ -503,7 +508,7 @@
       }
     }
     if (playMode === "vs_ai") {
-      AI.chooseSecretSwap(state, E.BLACK, aiTier);
+      AI.chooseSecretSwap(state, getAiColor(), aiTier);
     }
     introStage = null;
     swapSelDeckIdx = null;
@@ -745,11 +750,14 @@
         }
       } else if (msg.type === "rematch") {
         if (msg.timeControl) timeControl = msg.timeControl;
+        if (msg.swapColors && myOnlineColor) {
+          myOnlineColor = myOnlineColor === E.WHITE ? E.BLACK : E.WHITE;
+          boardFlipped = myOnlineColor === E.BLACK;
+        }
         matchMerges = 0;
         markedSquares = {};
         resetClocks();
         state = E.createMatch(msg.seed);
-        state.phase = "setup_online";
         onlineReady = { w: false, b: false };
         onlineCommits = { w: null, b: null };
         pendingMyReveal = null;
@@ -810,16 +818,16 @@
     var st = loadStats();
     st.played = (st.played || 0) + 1;
 
-    var humanColor = playMode === "online" && myOnlineColor ? myOnlineColor : E.WHITE;
+    var humanColor = playMode === "online" && myOnlineColor ? myOnlineColor : (playMode === "vs_ai" ? humanAiColor : E.WHITE);
     var humanWon = state.winner === humanColor || (playMode === "hotseat" && Boolean(state.winner));
 
-    if (state.winner === E.WHITE || (playMode === "online" && state.winner === myOnlineColor)) {
+    if (state.winner === humanColor) {
       st.wins = (st.wins || 0) + 1;
       if (!st.bestMatePlies || state.history.length < st.bestMatePlies) {
         st.bestMatePlies = state.history.length;
       }
     }
-    if (playMode === "vs_ai" && state.winner === E.WHITE) {
+    if (playMode === "vs_ai" && state.winner === humanAiColor) {
       if (!st.aiBeaten) st.aiBeaten = {};
       st.aiBeaten[aiTier] = true;
     }
@@ -894,10 +902,11 @@
 
   function scheduleAiTurn() {
     cancelAiTurn();
-    if (playMode !== "vs_ai" || state.phase !== "play" || state.turn !== E.BLACK || curtainActive) return;
+    var aiColor = getAiColor();
+    if (playMode !== "vs_ai" || state.phase !== "play" || state.turn !== aiColor || curtainActive) return;
     aiTimer = setTimeout(function () {
       aiTimer = null;
-      if (playMode !== "vs_ai" || state.phase !== "play" || state.turn !== E.BLACK || curtainActive) return;
+      if (playMode !== "vs_ai" || state.phase !== "play" || state.turn !== aiColor || curtainActive) return;
       var action = AI.chooseAction(state, aiTier);
       if (!action) return;
       if (action.kind === "move") {
@@ -910,15 +919,16 @@
 
   function scheduleAiSetupStep() {
     cancelAiTurn();
-    if (playMode !== "vs_ai" || state.phase !== "setup" || state.turn !== E.BLACK || introStage || curtainActive) return;
+    var aiColor = getAiColor();
+    if (playMode !== "vs_ai" || state.phase !== "setup" || state.turn !== aiColor || introStage || curtainActive) return;
     aiTimer = setTimeout(function () {
       aiTimer = null;
-      if (playMode !== "vs_ai" || state.phase !== "setup" || state.turn !== E.BLACK || introStage || curtainActive) return;
-      var step = AI.chooseSetupStep(state, E.BLACK, aiTier);
+      if (playMode !== "vs_ai" || state.phase !== "setup" || state.turn !== aiColor || introStage || curtainActive) return;
+      var step = AI.chooseSetupStep(state, aiColor, aiTier);
       if (!step) return;
       var res = step.kind === "finish"
-        ? E.finishSetupTurn(state, E.BLACK)
-        : E.placeSetupStep(state, E.BLACK, step.unplacedIndex, step.r, step.c);
+        ? E.finishSetupTurn(state, aiColor)
+        : E.placeSetupStep(state, aiColor, step.unplacedIndex, step.r, step.c);
       if (res && res.ok) {
         playSfx("move");
         if (res.finalized) {
@@ -927,7 +937,7 @@
           triggerCurtainReveal();
         } else {
           render();
-          if (state.phase === "setup" && state.turn === E.BLACK) {
+          if (state.phase === "setup" && state.turn === aiColor) {
             scheduleAiSetupStep();
           }
         }
@@ -1158,7 +1168,7 @@
 
     if (state.phase === "setup") {
       phaseEl.textContent = state.turn === E.WHITE ? i18n.t("phaseSetupWhite") : i18n.t("phaseSetupBlack");
-      if (playMode === "vs_ai" && state.turn === E.BLACK) {
+      if (playMode === "vs_ai" && state.turn === getAiColor()) {
         turnEl.textContent = i18n.t("aiThinking");
       } else if (playMode === "online" && myOnlineColor && state.turn !== myOnlineColor) {
         turnEl.textContent = i18n.t("waitingOpponentSetupTurn");
@@ -1195,7 +1205,7 @@
     } else if (state.phase === "play") {
       phaseEl.textContent = i18n.t("phasePlay");
       var baseTurn = state.turn === E.WHITE ? i18n.t("turnWhite") : i18n.t("turnBlack");
-      if (playMode === "vs_ai" && state.turn === E.BLACK) {
+      if (playMode === "vs_ai" && state.turn === getAiColor()) {
         turnEl.textContent = i18n.t("aiThinking");
       } else if (playMode === "online" && myOnlineColor && state.turn !== myOnlineColor) {
         turnEl.textContent = i18n.t("waitingOpponentMove");
@@ -1218,13 +1228,13 @@
   function canInteractBoard() {
     if (introStage || curtainActive) return false;
     if (state.phase === "setup") {
-      if (playMode === "vs_ai") return state.turn === E.WHITE;
+      if (playMode === "vs_ai") return state.turn === humanAiColor;
       if (playMode === "online") return p2p.isConnected() && state.turn === myOnlineColor;
       return true;
     }
     if (playMode === "vs_ai") {
       if (state.phase === "setup_w") return true;
-      if (state.phase === "play") return state.turn === E.WHITE;
+      if (state.phase === "play") return state.turn === humanAiColor;
       return false;
     }
     if (playMode === "online") {
@@ -1490,7 +1500,9 @@
 
   function getPlayerLabel(color) {
     if (playMode === "vs_ai") {
-      return color === E.BLACK ? i18n.t("playerAiLabel") : i18n.t("playerWhiteLabel") + " (" + i18n.t("playerYouTag") + ")";
+      if (color === getAiColor()) return i18n.t("playerAiLabel");
+      var hBase = color === E.WHITE ? i18n.t("playerWhiteLabel") : i18n.t("playerBlackLabel");
+      return hBase + " (" + i18n.t("playerYouTag") + ")";
     }
     if (playMode === "online" && myOnlineColor) {
       var base = color === E.WHITE ? i18n.t("playerWhiteLabel") : i18n.t("playerBlackLabel");
@@ -1913,7 +1925,7 @@
         i18n.t("movesStat", { n: state.history.length }) + " · " + getMutationText().split("—")[0].trim();
 
       var capPts = 0;
-      var humanCol = playMode === "online" && myOnlineColor ? myOnlineColor : E.WHITE;
+      var humanCol = playMode === "online" && myOnlineColor ? myOnlineColor : (playMode === "vs_ai" ? humanAiColor : E.WHITE);
       (state.captured && state.captured[humanCol] ? state.captured[humanCol] : []).forEach(function (t) {
         capPts += E.PIECE_VALUES[t] || 0;
       });
@@ -1923,6 +1935,7 @@
       sumEl.classList.remove("hidden");
 
       el("rematchSameBtn").textContent = i18n.t("rematchSameDeck");
+      el("rematchSwapBtn").textContent = i18n.t("rematchSwapSides");
       el("rematchNewBtn").textContent = i18n.t("rematchNewDeck");
       overOverlay.classList.remove("hidden");
     } else {
@@ -2264,6 +2277,7 @@
     cancelIntroTimers();
     stopClockLoop();
     playMode = mode;
+    humanAiColor = E.WHITE;
     isDailyMatch = Boolean(dailyFlag);
     replayIndex = null;
     statsRecordedForMatch = false;
@@ -2636,7 +2650,7 @@
     render();
   });
 
-  function startRematch(keepSameSeed) {
+  function startRematch(keepSameSeed, swapColors) {
     cancelAiTurn();
     cancelIntroTimers();
     stopClockLoop();
@@ -2646,15 +2660,25 @@
     markedSquares = {};
     resetClocks();
     if (!keepSameSeed) isDailyMatch = false;
+    if (swapColors) {
+      if (playMode === "online" && myOnlineColor) {
+        myOnlineColor = myOnlineColor === E.WHITE ? E.BLACK : E.WHITE;
+        boardFlipped = myOnlineColor === E.BLACK;
+      } else if (playMode === "vs_ai") {
+        humanAiColor = getAiColor();
+        boardFlipped = humanAiColor === E.BLACK;
+      } else if (playMode === "hotseat") {
+        boardFlipped = !boardFlipped;
+      }
+    }
     var nextSeed = keepSameSeed ? state.seed : undefined;
     if (playMode === "online" && p2p.isConnected()) {
       state = E.createMatch(nextSeed);
-      state.phase = "setup_online";
       onlineReady = { w: false, b: false };
       onlineCommits = { w: null, b: null };
       pendingMyReveal = null;
       onlineWaiting = false;
-      p2p.send({ type: "rematch", seed: state.seed, timeControl: timeControl });
+      p2p.send({ type: "rematch", seed: state.seed, timeControl: timeControl, swapColors: Boolean(swapColors) });
     } else {
       state = E.createMatch(nextSeed);
     }
@@ -2668,11 +2692,15 @@
   }
 
   el("rematchSameBtn").addEventListener("click", function () {
-    startRematch(true);
+    startRematch(true, false);
+  });
+
+  el("rematchSwapBtn").addEventListener("click", function () {
+    startRematch(true, true);
   });
 
   el("rematchNewBtn").addEventListener("click", function () {
-    startRematch(false);
+    startRematch(false, false);
   });
 
   el("langBtn").addEventListener("click", function () {
