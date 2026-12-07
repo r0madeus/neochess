@@ -3,7 +3,7 @@
  * Copyright (C) 2026 r0madeus
  * Licensed under GNU GPLv3.
  */
-var CACHE_NAME = "neochess-v11";
+var CACHE_NAME = "neochess-v12";
 var ASSETS = [
   "./",
   "./index.html",
@@ -42,19 +42,24 @@ self.addEventListener("activate", function (event) {
 self.addEventListener("fetch", function (event) {
   if (event.request.method !== "GET") return;
   event.respondWith(
-    caches.match(event.request).then(function (cached) {
-      return (
-        cached ||
-        fetch(event.request).then(function (resp) {
-          if (resp && resp.status === 200 && resp.type === "basic") {
-            var copy = resp.clone();
-            caches.open(CACHE_NAME).then(function (cache) {
-              cache.put(event.request, copy);
-            });
+    fetch(event.request)
+      .then(function (resp) {
+        if (resp && resp.status === 200 && resp.type === "basic") {
+          var copy = resp.clone();
+          caches.open(CACHE_NAME).then(function (cache) {
+            cache.put(event.request, copy);
+          });
+        }
+        return resp;
+      })
+      .catch(function () {
+        return caches.match(event.request).then(function (cached) {
+          if (cached) return cached;
+          if (event.request.mode === "navigate") {
+            return caches.match("./index.html");
           }
-          return resp;
-        })
-      );
-    })
+          return undefined;
+        });
+      })
   );
 });
