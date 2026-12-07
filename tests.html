@@ -192,6 +192,20 @@
       mOpen.mutation = "OPEN_RESERVE";
       assert(E.getMaxReserve(mOpen.mutation) === 3, "OPEN_RESERVE allows 3 reserve pieces");
 
+      // 14. getCheckers, getMaterialBalance, and captured tracking
+      var mVec = E.createMatch(205);
+      mVec.phase = "play";
+      mVec.turn = "w";
+      mVec.board[5][2] = { color: "w", type: "K" };
+      mVec.board[1][2] = { color: "b", type: "R" };
+      mVec.board[0][5] = { color: "b", type: "K" };
+      mVec.reserves.w = [];
+      mVec.reserves.b = [];
+      var checkers = E.getCheckers(mVec.board, "w");
+      assert(checkers.length === 1 && checkers[0].r === 1 && checkers[0].c === 2, "getCheckers locates checking piece");
+      var bal = E.getMaterialBalance(mVec.board);
+      assert(bal.diff === -5, "getMaterialBalance computes material difference");
+
       document.getElementById("results").textContent =
         "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");
     })();

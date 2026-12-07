@@ -18,16 +18,38 @@
   var onlineWaiting = false;
   var p2pStatusKey = "p2pIdle";
   var soundEnabled = true;
+  var introVisible = true;
+  try {
+    introVisible = !global.localStorage.getItem("neochess_intro_seen");
+  } catch (e) {}
 
   var selectedSetupIndex = 0;
   var selectedBoardSq = null; // { r, c }
   var selectedReserveIndex = null;
   var pendingChoice = null; // { mode: "promo"|"merge", move }
   var lastMoveSquares = null; // { fromR, fromC, toR, toC }
+  var pendingAnim = null; // { kind: "slide"|"pop"|"pulse", fromR, fromC, toR, toC }
   var errorKey = null;
   var dragPayload = null; // { kind: "setup"|"board"|"reserve", index?, r?, c? }
 
   var audioCtx = null;
+
+  function playTone(ctx, freqStart, freqEnd, duration, type, volume, delay) {
+    var t = ctx.currentTime + (delay || 0);
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freqStart, t);
+    if (freqEnd && freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, t + duration);
+    }
+    gain.gain.setValueAtTime(volume || 0.08, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + duration + 0.01);
+  }
 
   function playSfx(kind) {
     if (!soundEnabled) return;
@@ -37,36 +59,21 @@
         if (!Ctx) return;
         audioCtx = new Ctx();
       }
-      var now = audioCtx.currentTime;
-      var osc = audioCtx.createOscillator();
-      var gain = audioCtx.createGain();
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-
       if (kind === "capture") {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(220, now);
-        osc.frequency.exponentialRampToValueAtTime(90, now + 0.08);
-        gain.gain.setValueAtTime(0.14, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-        osc.start(now);
-        osc.stop(now + 0.09);
+        playTone(audioCtx, 260, 75, 0.08, "triangle", 0.14, 0);
+        playTone(audioCtx, 130, 60, 0.06, "sine", 0.1, 0.015);
+      } else if (kind === "merge") {
+        playTone(audioCtx, 392, 392, 0.09, "triangle", 0.09, 0);
+        playTone(audioCtx, 587, 587, 0.13, "triangle", 0.1, 0.07);
       } else if (kind === "check") {
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(520, now);
-        osc.frequency.exponentialRampToValueAtTime(340, now + 0.14);
-        gain.gain.setValueAtTime(0.14, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        osc.start(now);
-        osc.stop(now + 0.15);
+        playTone(audioCtx, 520, 440, 0.09, "sine", 0.11, 0);
+        playTone(audioCtx, 660, 520, 0.11, "sine", 0.1, 0.07);
+      } else if (kind === "mate") {
+        playTone(audioCtx, 330, 330, 0.12, "triangle", 0.1, 0);
+        playTone(audioCtx, 440, 440, 0.12, "triangle", 0.1, 0.08);
+        playTone(audioCtx, 587, 587, 0.22, "triangle", 0.11, 0.16);
       } else {
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(170, now);
-        osc.frequency.exponentialRampToValueAtTime(110, now + 0.05);
-        gain.gain.setValueAtTime(0.09, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-        osc.start(now);
-        osc.stop(now + 0.06);
+        playTone(audioCtx, 190, 95, 0.045, "triangle", 0.08, 0);
       }
     } catch (e) {}
   }
@@ -447,6 +454,19 @@
         if (piece) {
           var wrap = document.createElement("div");
           wrap.className = "piece-wrap";
+          if (pendingAnim && pendingAnim.toR === r && pendingAnim.toC === c) {
+            if (pendingAnim.kind === "slide") {
+              var sqPx = boardEl.clientWidth ? boardEl.clientWidth / E.COLS : 76;
+              wrap.style.setProperty("--dx", String((pendingAnim.fromC - pendingAnim.toC) * sqPx) + "px");
+              wrap.style.setProperty("--dy", String((pendingAnim.fromR - pendingAnim.toR) * sqPx) + "px");
+              wrap.classList.add("anim-slide");
+            } else {
+              wrap.classList.add("anim-pop");
+            }
+          }
+          if (pendingAnim && pendingAnim.pulse && pendingAnim.toR === r && pendingAnim.toC === c) {
+            sq.classList.add("rec-pulse");
+          }
           wrap.innerHTML = createPieceSvg(piece.type, piece.color);
 
           var isDraggable =
@@ -507,6 +527,67 @@
         boardEl.appendChild(sq);
       }
     }
+    pendingAnim = null;
+  }
+
+  function renderMaterialAndCaptured() {
+    var bar = el("materialBar");
+    var fill = el("materialFill");
+    var capBar = el("capturedBar");
+
+    if (state.phase === "play" || state.phase === "over") {
+      bar.classList.remove("hidden");
+      var bal = E.getMaterialBalance(state.board);
+      var pct = Math.max(15, Math.min(85, 50 + bal.diff * 3.5));
+      fill.style.width = String(pct) + "%";
+
+      capBar.classList.remove("hidden");
+      el("capturedLabel").textContent = i18n.t("capturedLabel");
+      var capW = el("capturedByWhite");
+      var capB = el("capturedByBlack");
+      capW.innerHTML = "";
+      capB.innerHTML = "";
+      (state.captured ? state.captured.w : []).forEach(function (t) {
+        capW.innerHTML += createPieceSvg(t, E.BLACK);
+      });
+      (state.captured ? state.captured.b : []).forEach(function (t) {
+        capB.innerHTML += createPieceSvg(t, E.WHITE);
+      });
+    } else {
+      fill.style.width = "50%";
+      capBar.classList.add("hidden");
+    }
+  }
+
+  function renderCheckVector() {
+    var svg = el("checkVectorSvg");
+    if (state.phase !== "play" || !E.isInCheck(state.board, state.turn)) {
+      svg.classList.add("hidden");
+      svg.innerHTML = "";
+      return;
+    }
+    var king = E.findKing(state.board, state.turn);
+    var checkers = E.getCheckers(state.board, state.turn);
+    if (!king || checkers.length === 0) {
+      svg.classList.add("hidden");
+      svg.innerHTML = "";
+      return;
+    }
+
+    var kx = king.c * 100 + 50;
+    var ky = king.r * 100 + 50;
+    var parts = [];
+    checkers.forEach(function (atk) {
+      var ax = atk.c * 100 + 50;
+      var ay = atk.r * 100 + 50;
+      parts.push(
+        '<line x1="' + ax + '" y1="' + ay + '" x2="' + kx + '" y2="' + ky +
+        '" stroke="#E5484D" stroke-width="3.5" stroke-dasharray="10 6" opacity="0.85"/>' +
+        '<circle cx="' + ax + '" cy="' + ay + '" r="6" fill="#E5484D" opacity="0.9"/>'
+      );
+    });
+    svg.innerHTML = parts.join("");
+    svg.classList.remove("hidden");
   }
 
   function renderOnlinePanel() {
@@ -532,6 +613,18 @@
   }
 
   function renderSidePanels() {
+    var introPanel = el("introPanel");
+    if (introVisible) {
+      el("introTitle").textContent = i18n.t("introTitle");
+      el("introRule1").textContent = i18n.t("introRule1");
+      el("introRule2").textContent = i18n.t("introRule2");
+      el("introRule3").textContent = i18n.t("introRule3");
+      el("introDismissBtn").textContent = i18n.t("introDismiss");
+      introPanel.classList.remove("hidden");
+    } else {
+      introPanel.classList.add("hidden");
+    }
+
     renderOnlinePanel();
 
     var setupColor = getActiveSetupColor();
@@ -731,24 +824,65 @@
     } else {
       promoOverlay.classList.add("hidden");
     }
+
+    var overOverlay = el("gameOverOverlay");
+    if (state.phase === "over") {
+      el("gameOverKicker").textContent = i18n.t("phaseOver");
+      if (state.endReason === "checkmate") {
+        el("gameOverTitle").textContent =
+          state.winner === E.WHITE ? i18n.t("checkmateWhite") : i18n.t("checkmateBlack");
+      } else if (state.endReason === "stalemate") {
+        el("gameOverTitle").textContent = i18n.t("stalemate");
+      } else {
+        el("gameOverTitle").textContent = i18n.t("insufficient");
+      }
+      el("gameOverMeta").textContent =
+        i18n.t("movesStat", { n: state.history.length }) + " · " + i18n.t("mut_" + state.mutation).split("—")[0].trim();
+      el("rematchSameBtn").textContent = i18n.t("rematchSameDeck");
+      el("rematchNewBtn").textContent = i18n.t("rematchNewDeck");
+      overOverlay.classList.remove("hidden");
+    } else {
+      overOverlay.classList.add("hidden");
+    }
   }
 
   function render() {
     renderTopbar();
     renderStatusBar();
     renderBoard();
+    renderMaterialAndCaptured();
+    renderCheckVector();
     renderSidePanels();
     renderOverlays();
   }
 
   function commitMove(move, promoType) {
     var hadTarget = Boolean(state.board[move.toR][move.toC]);
+    var isMergeOrSwap = Boolean(move.merge || move.swap);
     if (!E.executeBoardMove(state, move, promoType)) return false;
     lastMoveSquares = move;
+    pendingAnim = {
+      kind: isMergeOrSwap ? "pop" : "slide",
+      pulse: hadTarget || Boolean(move.merge),
+      fromR: move.fromR,
+      fromC: move.fromC,
+      toR: move.toR,
+      toC: move.toC
+    };
     if (playMode === "online") {
       p2p.send({ type: "move", move: move, promo: promoType || null });
     }
-    playSfx(E.isInCheck(state.board, state.turn) ? "check" : hadTarget ? "capture" : "move");
+    var sfxKind =
+      state.endReason === "checkmate"
+        ? "mate"
+        : E.isInCheck(state.board, state.turn)
+        ? "check"
+        : move.merge
+        ? "merge"
+        : hadTarget
+        ? "capture"
+        : "move";
+    playSfx(sfxKind);
     clearSelection();
     render();
     return true;
@@ -757,10 +891,17 @@
   function commitDeploy(reserveIndex, r, c) {
     if (!E.executeDeploy(state, reserveIndex, r, c)) return false;
     lastMoveSquares = { fromR: r, fromC: c, toR: r, toC: c };
+    pendingAnim = { kind: "pop", pulse: false, fromR: r, fromC: c, toR: r, toC: c };
     if (playMode === "online") {
       p2p.send({ type: "deploy", reserveIndex: reserveIndex, toR: r, toC: c });
     }
-    playSfx(E.isInCheck(state.board, state.turn) ? "check" : "move");
+    var sfxKind =
+      state.endReason === "checkmate"
+        ? "mate"
+        : E.isInCheck(state.board, state.turn)
+        ? "check"
+        : "move";
+    playSfx(sfxKind);
     clearSelection();
     render();
     return true;
@@ -991,6 +1132,48 @@
   el("soundBtn").addEventListener("click", function () {
     soundEnabled = !soundEnabled;
     render();
+  });
+
+  el("helpBtn").addEventListener("click", function () {
+    introVisible = !introVisible;
+    render();
+  });
+
+  el("introDismissBtn").addEventListener("click", function () {
+    introVisible = false;
+    try {
+      global.localStorage.setItem("neochess_intro_seen", "1");
+    } catch (e) {}
+    render();
+  });
+
+  function startRematch(keepSameSeed) {
+    var nextSeed = keepSameSeed ? state.seed : undefined;
+    if (playMode === "online" && p2p.isConnected()) {
+      state = E.createMatch(nextSeed);
+      state.phase = "setup_online";
+      onlineReady = { w: false, b: false };
+      onlineCommits = { w: null, b: null };
+      pendingMyReveal = null;
+      onlineWaiting = false;
+      p2p.send({ type: "rematch", seed: state.seed });
+    } else {
+      state = E.createMatch(nextSeed);
+    }
+    pendingChoice = null;
+    lastMoveSquares = null;
+    pendingAnim = null;
+    clearSelection();
+    selectedSetupIndex = 0;
+    render();
+  }
+
+  el("rematchSameBtn").addEventListener("click", function () {
+    startRematch(true);
+  });
+
+  el("rematchNewBtn").addEventListener("click", function () {
+    startRematch(false);
   });
 
   el("langBtn").addEventListener("click", function () {

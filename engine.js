@@ -229,6 +229,42 @@
     return isSquareAttacked(board, king.r, king.c, enemy);
   }
 
+  function getCheckers(board, color) {
+    var king = findKing(board, color);
+    if (!king) return [];
+    var enemy = color === WHITE ? BLACK : WHITE;
+    var attackers = [];
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        var p = board[r][c];
+        if (!p || p.color !== enemy) continue;
+        var moves = getPseudoMovesForPiece(board, r, c, null);
+        for (var i = 0; i < moves.length; i++) {
+          if (!moves[i].merge && moves[i].toR === king.r && moves[i].toC === king.c) {
+            attackers.push({ r: r, c: c });
+            break;
+          }
+        }
+      }
+    }
+    return attackers;
+  }
+
+  function getMaterialBalance(board) {
+    var whiteVal = 0;
+    var blackVal = 0;
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        var p = board[r][c];
+        if (!p || p.type === "K") continue;
+        var v = PIECE_VALUES[p.type] || 0;
+        if (p.color === WHITE) whiteVal += v;
+        else blackVal += v;
+      }
+    }
+    return { w: whiteVal, b: blackVal, diff: whiteVal - blackVal };
+  }
+
   function getPseudoMovesForPiece(board, r, c, stateOpt) {
     var piece = board[r][c];
     if (!piece) return [];
@@ -450,6 +486,10 @@
         w: [],
         b: []
       },
+      captured: {
+        w: [],
+        b: []
+      },
       revealCheckNote: false,
       winner: null,
       endReason: null,
@@ -642,6 +682,10 @@
     }
 
     var movingPiece = state.board[found.fromR][found.fromC];
+    var capturedPiece = state.board[found.toR][found.toC];
+    if (capturedPiece && state.captured) {
+      state.captured[state.turn].push(capturedPiece.type);
+    }
     var isPromo = movingPiece.type === "P" && (found.toR === 0 || found.toR === ROWS - 1);
     var promo = isPromo ? (transformType || "Q") : null;
 
@@ -705,6 +749,9 @@
     isSetupRow: isSetupRow,
     isDeployRow: isDeployRow,
     isInCheck: isInCheck,
+    findKing: findKing,
+    getCheckers: getCheckers,
+    getMaterialBalance: getMaterialBalance,
     createMatch: createMatch,
     placeSetupPiece: placeSetupPiece,
     removeSetupPiece: removeSetupPiece,

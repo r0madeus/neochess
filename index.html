@@ -26,6 +26,7 @@
           <code id="seedValue" class="mono">0</code>
         </div>
         <button type="button" class="btn-ghost" id="soundBtn">SES: AÇIK</button>
+        <button type="button" class="btn-ghost" id="helpBtn" title="How to play">?</button>
         <button type="button" class="btn-ghost" id="langBtn">EN</button>
         <button type="button" class="btn-secondary" id="newMatchBtn">Yeni Maç</button>
       </div>
@@ -45,7 +46,13 @@
         </div>
 
         <div class="board-frame">
-          <div class="board" id="board" role="grid" aria-label="NeoChess 6x6 Board"></div>
+          <div class="material-bar" id="materialBar" title="Material Balance">
+            <div class="material-fill" id="materialFill"></div>
+          </div>
+          <div class="board-wrap">
+            <div class="board" id="board" role="grid" aria-label="NeoChess 6x6 Board"></div>
+            <svg class="check-vector-svg hidden" id="checkVectorSvg" viewBox="0 0 600 600" aria-hidden="true"></svg>
+          </div>
 
           <div class="overlay hidden" id="privacyOverlay">
             <div class="overlay-card">
@@ -62,6 +69,26 @@
               <div class="promo-choices" id="promoChoices"></div>
             </div>
           </div>
+
+          <div class="overlay hidden" id="gameOverOverlay">
+            <div class="overlay-card">
+              <p class="kicker mono" id="gameOverKicker">MAÇ BİTTİ</p>
+              <h2 id="gameOverTitle"></h2>
+              <p class="muted-text mono" id="gameOverMeta"></p>
+              <div class="setup-actions">
+                <button type="button" class="btn-primary" id="rematchSameBtn">Aynı Desteyle Rövanş</button>
+                <button type="button" class="btn-secondary" id="rematchNewBtn">Yeni Deste</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="captured-bar hidden" id="capturedBar">
+          <span class="kicker" id="capturedLabel">ALINAN TAŞLAR</span>
+          <div class="captured-groups">
+            <div class="captured-list" id="capturedByWhite"></div>
+            <div class="captured-list" id="capturedByBlack"></div>
+          </div>
         </div>
 
         <p class="hint-line" id="hintLine"></p>
@@ -69,6 +96,18 @@
       </section>
 
       <aside class="side-column">
+        <div class="panel intro-panel hidden" id="introPanel">
+          <div class="panel-header">
+            <span class="kicker" id="introTitle">NASIL OYNANIR</span>
+            <button type="button" class="btn-ghost compact-btn" id="introDismissBtn">Anladım</button>
+          </div>
+          <ul class="intro-list">
+            <li id="introRule1"></li>
+            <li id="introRule2"></li>
+            <li id="introRule3"></li>
+          </ul>
+        </div>
+
         <div class="panel online-panel hidden" id="onlinePanel">
           <div class="panel-header">
             <span class="kicker" id="onlineTitle">ONLINE P2P MAÇ</span>
