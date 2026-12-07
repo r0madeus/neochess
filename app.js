@@ -13,6 +13,8 @@
   var playMode = "hotseat"; // "hotseat" | "online"
   var myOnlineColor = null; // "w" | "b"
   var onlineReady = { w: false, b: false };
+  var onlineCommits = { w: null, b: null };
+  var pendingMyReveal = null; // { color, placements, reserve, salt }
   var onlineWaiting = false;
   var p2pStatusKey = "p2pIdle";
   var soundEnabled = true;
@@ -144,11 +146,51 @@
     render();
   }
 
+  function verifyOpponentReveal(color, placements, reserve, salt) {
+    if (!onlineCommits[color]) return false;
+    var expectedHash = global.NeoChessP2P.hashSetupCommitment(color, placements, reserve, salt);
+    if (expectedHash !== onlineCommits[color]) return false;
+    if (!Array.isArray(reserve) || reserve.length > E.MAX_RESERVE) return false;
+    if (reserve.indexOf("K") !== -1) return false;
+
+    var seenCoords = {};
+    var hasKing = false;
+    var combined = reserve.slice();
+    for (var i = 0; i < placements.length; i++) {
+      var p = placements[i];
+      if (!E.isSetupRow(color, p.r) || p.c < 0 || p.c >= E.COLS) return false;
+      var key = p.r + "," + p.c;
+      if (seenCoords[key]) return false;
+      seenCoords[key] = true;
+      if (p.type === "K") hasKing = true;
+      combined.push(p.type);
+    }
+    if (!hasKing) return false;
+
+    var expectedDeck = state.deck.slice().sort();
+    var actualDeck = combined.slice().sort();
+    return JSON.stringify(expectedDeck) === JSON.stringify(actualDeck);
+  }
+
+  function trySendMyReveal() {
+    if (!pendingMyReveal || !onlineCommits.w || !onlineCommits.b) return;
+    p2p.send({
+      type: "setup_reveal",
+      color: pendingMyReveal.color,
+      placements: pendingMyReveal.placements,
+      reserve: pendingMyReveal.reserve,
+      salt: pendingMyReveal.salt
+    });
+    pendingMyReveal = null;
+  }
+
   var p2p = global.NeoChessP2P.createP2PSession({
     onOpen: function (role) {
       myOnlineColor = role;
       p2pStatusKey = "p2pConnected";
       onlineReady = { w: false, b: false };
+      onlineCommits = { w: null, b: null };
+      pendingMyReveal = null;
       onlineWaiting = false;
       if (role === E.WHITE) {
         state = E.createMatch();
@@ -168,12 +210,23 @@
         state = E.createMatch(msg.seed);
         state.phase = "setup_online";
         onlineReady = { w: false, b: false };
+        onlineCommits = { w: null, b: null };
+        pendingMyReveal = null;
         onlineWaiting = false;
         selectedSetupIndex = 0;
         lastMoveSquares = null;
         render();
-      } else if (msg.type === "setup_ready") {
+      } else if (msg.type === "setup_commit") {
+        onlineCommits[msg.color] = msg.hash;
+        trySendMyReveal();
+        render();
+      } else if (msg.type === "setup_reveal") {
         var opp = msg.color;
+        if (!verifyOpponentReveal(opp, msg.placements, msg.reserve, msg.salt)) {
+          errorKey = "p2pTamperError";
+          render();
+          return;
+        }
         state.setupBoards[opp] = [];
         for (var r = 0; r < E.ROWS; r++) {
           var row = [];
@@ -213,6 +266,8 @@
         state = E.createMatch(msg.seed);
         state.phase = "setup_online";
         onlineReady = { w: false, b: false };
+        onlineCommits = { w: null, b: null };
+        pendingMyReveal = null;
         onlineWaiting = false;
         selectedSetupIndex = 0;
         lastMoveSquares = null;
@@ -827,7 +882,8 @@
     p2pStatusKey = "p2pGathering";
     render();
     p2p.createHostInvite().then(function (token) {
-      el("hostInviteOut").value = token;
+      var base = global.location.href.split("#")[0];
+      el("hostInviteOut").value = base + "#join=" + encodeURIComponent(token);
       p2pStatusKey = "p2pWaitingReply";
       render();
     }).catch(function () {
@@ -958,12 +1014,28 @@
       state.unplaced[color] = [];
       onlineReady[color] = true;
       onlineWaiting = true;
-      p2p.send({
-        type: "setup_ready",
+
+      var salt = global.NeoChessP2P.generateSalt();
+      var hash = global.NeoChessP2P.hashSetupCommitment(
+        color,
+        placements,
+        state.reserves[color],
+        salt
+      );
+      onlineCommits[color] = hash;
+      pendingMyReveal = {
         color: color,
         placements: placements,
-        reserve: state.reserves[color]
+        reserve: state.reserves[color].slice(),
+        salt: salt
+      };
+
+      p2p.send({
+        type: "setup_commit",
+        color: color,
+        hash: hash
       });
+      trySendMyReveal();
       clearSelection();
       if (onlineReady.w && onlineReady.b) {
         finalizeOnlineReveal();
@@ -991,5 +1063,32 @@
     }
   });
 
-  render();
+  // Auto-join if opened with #join=<token>
+  (function checkInviteHash() {
+    var hash = global.location.hash || "";
+    if (hash.indexOf("#join=") === 0) {
+      var token = decodeURIComponent(hash.slice(6).split("&")[0]);
+      try {
+        global.history.replaceState(null, "", global.location.href.split("#")[0]);
+      } catch (e) {}
+      playMode = "online";
+      el("joinBox").classList.remove("hidden");
+      el("hostBox").classList.add("hidden");
+      el("guestInviteIn").value = token;
+      p2pStatusKey = "p2pGathering";
+      render();
+      p2p.acceptHostInvite(token).then(function (replyToken) {
+        el("guestReplyOut").value = replyToken;
+        el("guestReplyWrap").classList.remove("hidden");
+        p2pStatusKey = "p2pWaitingReply";
+        render();
+      }).catch(function () {
+        errorKey = "p2pError";
+        p2pStatusKey = "p2pIdle";
+        render();
+      });
+      return;
+    }
+    render();
+  })();
 })(window);

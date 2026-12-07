@@ -8,6 +8,7 @@
   <pre id="results"></pre>
   <script src="i18n.js"></script>
   <script src="engine.js"></script>
+  <script src="p2p.js"></script>
   <script>
     (function () {
       var E = window.NeoChessEngine;
@@ -117,6 +118,16 @@
       var diffEn = enKeys.filter(function (k) { return trKeys.indexOf(k) === -1; });
       var diffTr = trKeys.filter(function (k) { return enKeys.indexOf(k) === -1; });
       assert(diffEn.length === 0 && diffTr.length === 0, "EN and TR dictionaries have identical keys (missing in TR: " + diffEn.join(",") + ", missing in EN: " + diffTr.join(",") + ")");
+
+      var P = window.NeoChessP2P;
+      var salt1 = P.generateSalt();
+      var placementsA = [{ r: 5, c: 0, type: "K" }, { r: 4, c: 1, type: "R" }];
+      var placementsB = [{ r: 4, c: 1, type: "R" }, { r: 5, c: 0, type: "K" }];
+      var h1 = P.hashSetupCommitment("w", placementsA, ["N"], salt1);
+      var h2 = P.hashSetupCommitment("w", placementsB, ["N"], salt1);
+      var hTamper = P.hashSetupCommitment("w", placementsA, ["Q"], salt1);
+      assert(h1.length === 64 && h1 === h2, "Commit-Reveal SHA-256 hash is 64-char hex and order-independent");
+      assert(h1 !== hTamper, "Commit-Reveal detects tampered reserve/setup");
 
       document.getElementById("results").textContent =
         "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");
