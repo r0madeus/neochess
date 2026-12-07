@@ -4,8 +4,8 @@
   "description": "6x6 mirrored-deck chess with blind setup and reserve deployment.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#09090B",
-  "theme_color": "#09090B",
+  "background_color": "#111513",
+  "theme_color": "#111513",
   "icons": [
     {
       "src": "icon.svg",

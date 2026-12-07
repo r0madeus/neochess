@@ -23,8 +23,9 @@
   var soundEnabled = true;
   var boardFlipped = false;
   var showThreats = false;
-  var activeDrawerTab = "log"; // "log" | "rules" | "stats"
-  var mobileDrawerOpen = false;
+  var activeDrawerTab = "log";
+  var currentScreen = "menu"; // "menu" | "lobby" | "game"
+  var activeModal = null; // "settings" | "rules" | "stats" | "log" | null
   var replayIndex = null;
   var statsRecordedForMatch = false;
   var introStage = null; // "reveal" | "swap" | null
@@ -33,12 +34,6 @@
   var swapTimeLeft = 15;
   var swapSelDeckIdx = null;
   var swapSelOfferIdx = null;
-  try {
-    if (!global.localStorage.getItem("neochess_intro_seen")) {
-      activeDrawerTab = "rules";
-      global.localStorage.setItem("neochess_intro_seen", "1");
-    }
-  } catch (e) {}
 
   var selectedSetupIndex = 0;
   var selectedBoardSq = null; // { r, c }
@@ -126,8 +121,8 @@
   };
 
   function createPieceSvg(type, color) {
-    var fill = color === E.WHITE ? "#FAFAFA" : "#181820";
-    var stroke = color === E.WHITE ? "#09090B" : "#E4E4EA";
+    var fill = color === E.WHITE ? "#F3EAD3" : "#1B1C20";
+    var stroke = color === E.WHITE ? "#181A18" : "#CBB894";
     return (
       '<svg class="piece-svg" viewBox="0 0 32 32" fill="' +
       fill +
@@ -342,7 +337,7 @@
     onOpen: function (role) {
       myOnlineColor = role;
       boardFlipped = role === E.BLACK;
-      mobileDrawerOpen = false;
+      activeModal = null;
       p2pStatusKey = "p2pConnected";
       onlineReady = { w: false, b: false };
       onlineCommits = { w: null, b: null };
@@ -351,6 +346,7 @@
       replayIndex = null;
       statsRecordedForMatch = false;
       if (role === E.WHITE) {
+        currentScreen = "game";
         state = E.createMatch();
         state.phase = "setup_online";
         p2p.send({ type: "hello", seed: state.seed });
@@ -365,7 +361,8 @@
     },
     onMessage: function (msg) {
       if (msg.type === "hello") {
-        mobileDrawerOpen = false;
+        currentScreen = "game";
+        activeModal = null;
         state = E.createMatch(msg.seed);
         state.phase = "setup_online";
         onlineReady = { w: false, b: false };
@@ -669,31 +666,51 @@
   }
 
   function renderTopbar() {
+    el("screenMenu").classList.toggle("hidden", currentScreen !== "menu");
+    el("screenLobby").classList.toggle("hidden", currentScreen !== "lobby");
+    el("screenGame").classList.toggle("hidden", currentScreen !== "game");
+
+    el("settingsModal").classList.toggle("hidden", activeModal !== "settings");
+    el("rulesModal").classList.toggle("hidden", activeModal !== "rules");
+    el("statsModal").classList.toggle("hidden", activeModal !== "stats");
+    el("logModal").classList.toggle("hidden", activeModal !== "log");
+
     el("appTitle").textContent = i18n.t("appTitle");
-    el("appSubtitle").textContent = i18n.t("appSubtitle");
+    el("menuTagline").textContent = i18n.t("menuTagline");
+    el("menuPlayAiLabel").textContent = i18n.t("menuPlayAi");
+    var dailyCleared = isDailyCleared();
+    el("menuDailyLabel").textContent = dailyCleared ? i18n.t("dailyDone") : i18n.t("menuDaily");
+    el("menuDailyBtn").classList.toggle("menu-btn-daily-done", dailyCleared);
+    el("menuDailySeedTag").textContent = E.getDailyDateKey();
+    el("menuHotseatLabel").textContent = i18n.t("menuHotseat");
+    el("menuOnlineLabel").textContent = i18n.t("menuOnline");
+    el("menuRulesBtn").textContent = i18n.t("menuRules");
+    el("menuStatsBtn").textContent = i18n.t("menuStats");
+    el("menuSettingsBtn").textContent = i18n.t("menuSettings");
+
+    el("lobbyBackBtn").textContent = i18n.t("backToMenu");
+    el("lobbyTitle").textContent = i18n.t("lobbyTitle");
+
+    el("gameMenuBtn").textContent = i18n.t("backToMenu");
     el("seedLabel").textContent = i18n.t("seedLabel");
     el("seedValue").textContent = String(state.seed);
-    el("langBtn").textContent = i18n.t("langToggle");
-    el("soundBtn").textContent = soundEnabled ? i18n.t("soundOn") : i18n.t("soundOff");
+    el("gameLogLabel").textContent = i18n.t("tabLog");
+    el("gameSettingsBtn").textContent = i18n.t("menuSettings");
+    el("gameRestartBtn").textContent = i18n.t("gameRestart");
+
     el("flipBtn").textContent = i18n.t("flipBoard");
     el("threatBtn").textContent = showThreats ? i18n.t("threatOn") : i18n.t("threatOff");
     el("threatBtn").classList.toggle("active-toggle", showThreats);
-    el("drawerToggleBtn").textContent = i18n.t("drawerBtn");
-    el("drawerCloseBtn").textContent = i18n.t("closeDrawer");
-    el("secondaryDrawer").classList.toggle("open", mobileDrawerOpen);
-    el("newMatchBtn").textContent = i18n.t("newMatch");
-    el("modeAiBtn").textContent = i18n.t("modeVsAI");
-    el("modeHotseatBtn").textContent = i18n.t("modeHotseat");
-    el("modeOnlineBtn").textContent = i18n.t("modeOnline");
 
-    var dailyCleared = isDailyCleared();
-    el("dailyBtn").textContent = dailyCleared ? i18n.t("dailyDone") : i18n.t("dailyBtn");
-    el("dailyBtn").classList.toggle("active-daily", isDailyMatch || dailyCleared);
-
-    el("modeAiBtn").classList.toggle("active", playMode === "vs_ai");
-    el("modeHotseatBtn").classList.toggle("active", playMode === "hotseat");
-    el("modeOnlineBtn").classList.toggle("active", playMode === "online");
-    el("recDot").classList.toggle("connected", playMode === "online" && p2p.isConnected());
+    el("settingsTitle").textContent = i18n.t("settingsTitle");
+    el("settingLangLabel").textContent = i18n.t("settingLang");
+    el("langBtn").textContent = i18n.t("langToggle");
+    el("settingSoundLabel").textContent = i18n.t("settingSound");
+    el("soundBtn").textContent = soundEnabled ? i18n.t("onLabel") : i18n.t("offLabel");
+    el("settingThreatsLabel").textContent = i18n.t("settingThreats");
+    el("settingThreatsBtn").textContent = showThreats ? i18n.t("onLabel") : i18n.t("offLabel");
+    el("settingFlipLabel").textContent = i18n.t("settingFlip");
+    el("settingFlipBtn").textContent = i18n.t("flipBoard");
   }
 
   function renderStatusBar() {
@@ -1021,7 +1038,7 @@
       var bal = E.getMaterialBalance(state.board);
       var diffPerspective = boardFlipped ? -bal.diff : bal.diff;
       var pct = Math.max(15, Math.min(85, 50 + diffPerspective * 3.5));
-      fill.style.width = String(pct) + "%";
+      fill.style.height = String(pct) + "%";
 
       var topVictimColor = topColor === E.WHITE ? E.BLACK : E.WHITE;
       var botVictimColor = bottomColor === E.WHITE ? E.BLACK : E.WHITE;
@@ -1032,7 +1049,7 @@
         botCapEl.innerHTML += createPieceSvg(t, botVictimColor);
       });
     } else {
-      fill.style.width = "50%";
+      fill.style.height = "50%";
     }
   }
 
@@ -1063,8 +1080,8 @@
       var ay = avr * 100 + 50;
       parts.push(
         '<line x1="' + ax + '" y1="' + ay + '" x2="' + kx + '" y2="' + ky +
-        '" stroke="#E5484D" stroke-width="3.5" stroke-dasharray="10 6" opacity="0.85"/>' +
-        '<circle cx="' + ax + '" cy="' + ay + '" r="6" fill="#E5484D" opacity="0.9"/>'
+        '" stroke="#D94848" stroke-width="3.5" stroke-dasharray="10 6" opacity="0.85"/>' +
+        '<circle cx="' + ax + '" cy="' + ay + '" r="6" fill="#D94848" opacity="0.9"/>'
       );
     });
     svg.innerHTML = parts.join("");
@@ -1109,19 +1126,6 @@
   }
 
   function renderSidePanels() {
-    // Drawer tabs
-    el("tabLogBtn").textContent = i18n.t("tabLog");
-    el("tabRulesBtn").textContent = i18n.t("tabRules");
-    el("tabStatsBtn").textContent = i18n.t("tabStats");
-
-    el("tabLogBtn").classList.toggle("active", activeDrawerTab === "log");
-    el("tabRulesBtn").classList.toggle("active", activeDrawerTab === "rules");
-    el("tabStatsBtn").classList.toggle("active", activeDrawerTab === "stats");
-
-    el("tabLogBody").classList.toggle("hidden", activeDrawerTab !== "log");
-    el("tabRulesBody").classList.toggle("hidden", activeDrawerTab !== "rules");
-    el("tabStatsBody").classList.toggle("hidden", activeDrawerTab !== "stats");
-
     el("introTitle").textContent = i18n.t("introTitle");
     el("introRule1").textContent = i18n.t("introRule1");
     el("introRule2").textContent = i18n.t("introRule2");
@@ -1611,91 +1615,127 @@
     }
   }
 
-  // Controls
-  el("modeAiBtn").addEventListener("click", function () {
+  // Navigation & Game Launchers
+  function launchLocalMatch(mode, dailyFlag) {
     cancelAiTurn();
     cancelIntroTimers();
-    playMode = "vs_ai";
-    mobileDrawerOpen = false;
-    isDailyMatch = false;
+    playMode = mode;
+    isDailyMatch = Boolean(dailyFlag);
+    replayIndex = null;
+    statsRecordedForMatch = false;
     p2p.cleanup();
     p2pStatusKey = "p2pIdle";
     myOnlineColor = null;
     onlineWaiting = false;
-    state = E.createMatch();
+    boardFlipped = false;
+    state = dailyFlag ? E.createMatch(E.getDailySeed()) : E.createMatch();
     lastMoveSquares = null;
     pendingChoice = null;
     pendingAnim = null;
     clearSelection();
     selectedSetupIndex = 0;
+    currentScreen = "game";
+    activeModal = null;
     startPackReveal();
+  }
+
+  el("menuPlayAiBtn").addEventListener("click", function () {
+    launchLocalMatch("vs_ai", false);
   });
 
-  el("modeHotseatBtn").addEventListener("click", function () {
-    cancelAiTurn();
-    cancelIntroTimers();
-    playMode = "hotseat";
-    mobileDrawerOpen = false;
-    isDailyMatch = false;
-    p2p.cleanup();
-    p2pStatusKey = "p2pIdle";
-    myOnlineColor = null;
-    onlineWaiting = false;
-    state = E.createMatch();
-    lastMoveSquares = null;
-    pendingChoice = null;
-    pendingAnim = null;
-    clearSelection();
-    selectedSetupIndex = 0;
-    startPackReveal();
+  el("menuDailyBtn").addEventListener("click", function () {
+    launchLocalMatch("vs_ai", true);
   });
 
-  el("modeOnlineBtn").addEventListener("click", function () {
+  el("menuHotseatBtn").addEventListener("click", function () {
+    launchLocalMatch("hotseat", false);
+  });
+
+  el("menuOnlineBtn").addEventListener("click", function () {
     cancelAiTurn();
     cancelIntroTimers();
     introStage = null;
     playMode = "online";
     isDailyMatch = false;
-    mobileDrawerOpen = !p2p.isConnected();
     state = E.createMatch();
     lastMoveSquares = null;
     pendingChoice = null;
     pendingAnim = null;
     clearSelection();
+    currentScreen = "lobby";
+    activeModal = null;
     render();
   });
 
-  el("drawerToggleBtn").addEventListener("click", function () {
-    mobileDrawerOpen = !mobileDrawerOpen;
+  el("menuRulesBtn").addEventListener("click", function () {
+    activeModal = "rules";
     render();
   });
 
-  el("drawerCloseBtn").addEventListener("click", function () {
-    mobileDrawerOpen = false;
+  el("menuStatsBtn").addEventListener("click", function () {
+    activeModal = "stats";
     render();
   });
 
-  el("dailyBtn").addEventListener("click", function () {
+  el("menuSettingsBtn").addEventListener("click", function () {
+    activeModal = "settings";
+    render();
+  });
+
+  el("lobbyBackBtn").addEventListener("click", function () {
     cancelAiTurn();
     cancelIntroTimers();
+    p2p.cleanup();
+    p2pStatusKey = "p2pIdle";
+    myOnlineColor = null;
+    onlineWaiting = false;
+    currentScreen = "menu";
+    activeModal = null;
+    render();
+  });
+
+  el("gameMenuBtn").addEventListener("click", function () {
+    cancelAiTurn();
+    cancelIntroTimers();
+    introStage = null;
     if (playMode === "online") {
       p2p.cleanup();
       p2pStatusKey = "p2pIdle";
       myOnlineColor = null;
       onlineWaiting = false;
-      playMode = "vs_ai";
     }
-    isDailyMatch = true;
-    replayIndex = null;
-    statsRecordedForMatch = false;
-    state = E.createMatch(E.getDailySeed());
-    pendingChoice = null;
-    lastMoveSquares = null;
-    pendingAnim = null;
-    clearSelection();
-    selectedSetupIndex = 0;
-    startPackReveal();
+    currentScreen = "menu";
+    activeModal = null;
+    render();
   });
+
+  el("gameLogBtn").addEventListener("click", function () {
+    activeModal = "log";
+    render();
+  });
+
+  el("gameSettingsBtn").addEventListener("click", function () {
+    activeModal = "settings";
+    render();
+  });
+
+  function wireModalClose(btnId, backdropId) {
+    el(btnId).addEventListener("click", function () {
+      activeModal = null;
+      render();
+    });
+    el(backdropId).addEventListener("click", function (ev) {
+      if (ev.target === el(backdropId)) {
+        activeModal = null;
+        render();
+      }
+    });
+  }
+
+  wireModalClose("settingsCloseBtn", "settingsModal");
+  wireModalClose("rulesCloseBtn", "rulesModal");
+  wireModalClose("statsCloseBtn", "statsModal");
+  wireModalClose("logCloseBtn", "logModal");
 
   function startJoinRoom(code) {
     var clean = String(code || "").trim().toUpperCase();
@@ -1811,7 +1851,7 @@
   wireCopy("copyReplyBtn", "guestReplyOut", "copyCode");
   wireCopy("copyRoomLinkBtn", "roomLinkOut", "copyRoomLink");
 
-  el("newMatchBtn").addEventListener("click", function () {
+  el("gameRestartBtn").addEventListener("click", function () {
     cancelAiTurn();
     cancelIntroTimers();
     isDailyMatch = false;
@@ -1835,6 +1875,7 @@
     selectedSetupIndex = 0;
     if (playMode === "online" && !p2p.isConnected()) {
       introStage = null;
+      currentScreen = "lobby";
       render();
     } else {
       startPackReveal();
@@ -1859,21 +1900,6 @@
     render();
   });
 
-  el("tabLogBtn").addEventListener("click", function () {
-    activeDrawerTab = "log";
-    render();
-  });
-
-  el("tabRulesBtn").addEventListener("click", function () {
-    activeDrawerTab = "rules";
-    render();
-  });
-
-  el("tabStatsBtn").addEventListener("click", function () {
-    activeDrawerTab = "stats";
-    render();
-  });
-
   el("statsResetBtn").addEventListener("click", function () {
     saveStats({ played: 0, wins: 0, bestMatePlies: null, merges: 0 });
     render();
@@ -1884,7 +1910,17 @@
     render();
   });
 
+  el("settingFlipBtn").addEventListener("click", function () {
+    boardFlipped = !boardFlipped;
+    render();
+  });
+
   el("threatBtn").addEventListener("click", function () {
+    showThreats = !showThreats;
+    render();
+  });
+
+  el("settingThreatsBtn").addEventListener("click", function () {
     showThreats = !showThreats;
     render();
   });
@@ -2077,7 +2113,7 @@
         global.history.replaceState(null, "", global.location.href.split("#")[0]);
       } catch (e) {}
       playMode = "online";
-      mobileDrawerOpen = true;
+      currentScreen = "lobby";
       startJoinRoom(roomCode);
       return;
     }
@@ -2087,6 +2123,7 @@
         global.history.replaceState(null, "", global.location.href.split("#")[0]);
       } catch (e) {}
       playMode = "online";
+      currentScreen = "lobby";
       el("manualFallbackBox").open = true;
       el("joinBox").classList.remove("hidden");
       el("hostBox").classList.add("hidden");
@@ -2105,6 +2142,7 @@
       });
       return;
     }
-    startPackReveal();
+    currentScreen = "menu";
+    render();
   })();
 })(window);

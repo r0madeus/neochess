@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#09090B" />
+  <meta name="theme-color" content="#111513" />
   <title>NeoChess</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -11,280 +11,342 @@
 </head>
 <body>
   <div class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-logo-wrap">
-          <img src="icon.svg" class="brand-logo" alt="NeoChess logo" width="28" height="28" />
-          <span class="rec-dot" id="recDot" aria-hidden="true"></span>
-        </div>
-        <div>
-          <h1 id="appTitle">NEOCHESS</h1>
-          <p class="kicker brand-sub" id="appSubtitle">6x6 AYNA DESTE // GİZLİ DİZİLİM</p>
+    <!-- ==================== SCREEN 1: MAIN MENU ==================== -->
+    <section id="screenMenu" class="screen screen-menu" aria-label="Main Menu">
+      <div class="menu-card">
+        <header class="menu-hero">
+          <div class="menu-emblem-wrap">
+            <img src="icon.svg" class="menu-emblem" alt="NeoChess crest" width="52" height="52" />
+          </div>
+          <h1 class="menu-title" id="appTitle">NEOCHESS</h1>
+          <p class="menu-tagline" id="menuTagline">6x6 Taktik Satranç // Ayna Deste &amp; Gizli Dizilim</p>
+        </header>
+
+        <nav class="menu-modes" aria-label="Game Modes">
+          <button type="button" class="menu-btn menu-btn-primary" id="menuPlayAiBtn">
+            <span class="menu-btn-title" id="menuPlayAiLabel">Yapay Zekaya Karşı Oyna</span>
+            <span class="menu-btn-tag mono">VS AI</span>
+          </button>
+          <button type="button" class="menu-btn" id="menuDailyBtn">
+            <span class="menu-btn-title" id="menuDailyLabel">Günün Maçı</span>
+            <span class="menu-btn-tag mono" id="menuDailySeedTag">DAILY</span>
+          </button>
+          <button type="button" class="menu-btn" id="menuHotseatBtn">
+            <span class="menu-btn-title" id="menuHotseatLabel">Aynı Cihaz (2 Oyuncu)</span>
+            <span class="menu-btn-tag mono">LOCAL</span>
+          </button>
+          <button type="button" class="menu-btn" id="menuOnlineBtn">
+            <span class="menu-btn-title" id="menuOnlineLabel">Online PvP Oda</span>
+            <span class="menu-btn-tag mono">P2P</span>
+          </button>
+        </nav>
+
+        <footer class="menu-footer">
+          <button type="button" class="btn-ghost compact-btn" id="menuRulesBtn">Kurallar</button>
+          <button type="button" class="btn-ghost compact-btn" id="menuStatsBtn">İstatistik</button>
+          <button type="button" class="btn-ghost compact-btn" id="menuSettingsBtn">Ayarlar</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 2: ONLINE LOBBY ==================== -->
+    <section id="screenLobby" class="screen screen-lobby hidden" aria-label="Online PvP Lobby">
+      <header class="sub-topbar">
+        <button type="button" class="btn-ghost compact-btn" id="lobbyBackBtn">← Ana Menü</button>
+        <span class="sub-topbar-title" id="lobbyTitle">ONLINE PVP LOBİSİ</span>
+        <span class="mono count-tag" id="p2pStatusTag">Çevrimdışı</span>
+      </header>
+
+      <div class="lobby-body">
+        <div class="panel online-panel" id="onlinePanel">
+          <div class="panel-header">
+            <span class="kicker" id="onlineTitle">ONLINE P2P MAÇ</span>
+          </div>
+          <p class="muted-text small" id="onlineDesc"></p>
+
+          <div class="setup-actions" id="onlineRoleBtns">
+            <button type="button" class="btn-primary" id="hostMatchBtn">Maç Kur (Beyaz)</button>
+            <button type="button" class="btn-secondary" id="joinMatchBtn">Maça Katıl (Siyah)</button>
+          </div>
+
+          <div class="hidden" id="roomHostBox">
+            <div class="room-code-display">
+              <span class="kicker" id="roomCodeLabel">Oda Kodu</span>
+              <strong class="mono room-code-big" id="roomCodeText">-----</strong>
+            </div>
+            <p class="muted-text small" id="roomLinkLabel"></p>
+            <div class="token-row">
+              <input type="text" class="token-input mono" id="roomLinkOut" readonly />
+              <button type="button" class="btn-primary" id="copyRoomLinkBtn">Linki Kopyala</button>
+            </div>
+          </div>
+
+          <div class="hidden" id="roomJoinBox">
+            <p class="muted-text small" id="joinRoomLabel"></p>
+            <div class="token-row">
+              <input type="text" class="token-input mono" id="roomCodeIn" maxlength="10" placeholder="K7M9P" />
+              <button type="button" class="btn-primary" id="joinRoomBtn">Odaya Katıl</button>
+            </div>
+          </div>
+
+          <details class="manual-fallback" id="manualFallbackBox">
+            <summary class="kicker" id="manualFallbackLabel">Manuel Kod Yedeği (röle engellenirse)</summary>
+            <div class="manual-fallback-inner">
+              <button type="button" class="btn-ghost full-width" id="manualHostBtn">Davet Kodu Üret</button>
+              <div class="hidden" id="hostBox">
+                <p class="muted-text small" id="inviteCodeLabel"></p>
+                <div class="token-row">
+                  <textarea class="token-box mono" id="hostInviteOut" readonly></textarea>
+                  <button type="button" class="btn-ghost" id="copyInviteBtn">Kopyala</button>
+                </div>
+                <p class="muted-text small" id="pasteReplyLabel"></p>
+                <textarea class="token-box mono" id="hostReplyIn"></textarea>
+                <button type="button" class="btn-primary full-width" id="connectReplyBtn">Bağlan</button>
+              </div>
+              <div class="hidden" id="joinBox">
+                <p class="muted-text small" id="pasteInviteLabel"></p>
+                <textarea class="token-box mono" id="guestInviteIn"></textarea>
+                <button type="button" class="btn-primary full-width" id="acceptInviteBtn">Yanıt Kodu Üret</button>
+                <div class="hidden" id="guestReplyWrap">
+                  <p class="muted-text small" id="replyCodeLabel"></p>
+                  <div class="token-row">
+                    <textarea class="token-box mono" id="guestReplyOut" readonly></textarea>
+                    <button type="button" class="btn-ghost" id="copyReplyBtn">Kopyala</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
-      <div class="topbar-actions">
-        <div class="mode-switch" role="group">
-          <button type="button" id="modeAiBtn" class="active">Yapay Zeka</button>
-          <button type="button" id="modeHotseatBtn">Aynı Cihaz</button>
-          <button type="button" id="modeOnlineBtn">Online PvP</button>
-        </div>
-        <button type="button" class="btn-ghost" id="dailyBtn">Günlük</button>
-        <button type="button" class="btn-ghost" id="soundBtn">SES: AÇIK</button>
-        <button type="button" class="btn-ghost" id="langBtn">EN</button>
-        <button type="button" class="btn-ghost mobile-only-btn" id="drawerToggleBtn">Panel</button>
-        <button type="button" class="btn-secondary" id="newMatchBtn">Yeni Maç</button>
-      </div>
-    </header>
+    </section>
 
-    <main class="workspace">
-      <section class="arena-column">
-        <div class="mutation-card" id="mutationBar">
-          <span class="mutation-pill mono" id="mutationLabel">MUTASYON</span>
-          <span class="mutation-desc" id="mutationDesc"></span>
-        </div>
-
-        <div class="player-strip" id="topStrip">
-          <div class="strip-identity">
-            <span class="turn-pip" id="topTurnPip"></span>
-            <span class="strip-name mono" id="topPlayerName">SİYAH</span>
-            <span class="strip-meta mono" id="topReserveSlots"></span>
-          </div>
-          <div class="strip-captured" id="topCaptured"></div>
-        </div>
-
-        <div class="board-frame" id="boardFrame">
-          <div class="material-bar" id="materialBar" title="Material Balance">
-            <div class="material-fill" id="materialFill"></div>
-          </div>
-          <div class="board-wrap">
-            <div class="board" id="board" role="grid" aria-label="NeoChess 6x6 Board"></div>
-            <svg class="check-vector-svg hidden" id="checkVectorSvg" viewBox="0 0 600 600" aria-hidden="true"></svg>
-          </div>
-
-          <div class="overlay hidden" id="privacyOverlay">
-            <div class="overlay-card">
-              <p class="kicker" id="privacyKicker">CİHAZI DEVRET</p>
-              <h2 id="privacyTitle">Cihazı Siyaha Ver</h2>
-              <p class="muted-text" id="privacyDesc"></p>
-              <button type="button" class="btn-primary" id="revealBlackBtn">Siyah Dizilimine Geç</button>
-            </div>
-          </div>
-
-          <div class="overlay hidden" id="promoOverlay">
-            <div class="overlay-card">
-              <h2 id="promoTitle">Piyon Terfisi</h2>
-              <div class="promo-choices" id="promoChoices"></div>
-            </div>
-          </div>
-
-          <div class="overlay hidden" id="gameOverOverlay">
-            <div class="overlay-card">
-              <p class="kicker mono" id="gameOverKicker">MAÇ BİTTİ</p>
-              <h2 id="gameOverTitle"></h2>
-              <p class="muted-text mono" id="gameOverMeta"></p>
-              <div class="setup-actions">
-                <button type="button" class="btn-primary" id="rematchSameBtn">Aynı Desteyle Rövanş</button>
-                <button type="button" class="btn-secondary" id="rematchNewBtn">Yeni Deste</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="overlay hidden" id="revealOverlay">
-            <div class="overlay-card reveal-card">
-              <p class="kicker mono" id="revealTitle">AYNA DESTE AÇILIMI</p>
-              <div class="reveal-deck-grid" id="revealDeckGrid"></div>
-              <div class="reveal-mutation-box hidden" id="revealMutationBox">
-                <span class="mutation-pill mono" id="revealMutationLabel">MAÇ MUTASYONU</span>
-                <p class="reveal-mutation-text" id="revealMutationText"></p>
-              </div>
-              <button type="button" class="btn-primary full-width" id="revealContinueBtn">Gizli Takasa Geç</button>
-            </div>
-          </div>
-
-          <div class="overlay hidden" id="swapOverlay">
-            <div class="overlay-card swap-card">
-              <div class="panel-header">
-                <span class="kicker mono" id="swapTitle">GİZLİ 1 TAŞ TAKASI</span>
-                <span class="mono swap-timer-badge" id="swapTimerBadge">15 sn</span>
-              </div>
-              <div class="swap-timer-track">
-                <div class="swap-timer-fill" id="swapTimerFill"></div>
-              </div>
-              <p class="muted-text small" id="swapSubtitle"></p>
-              <span class="kicker" id="swapYourDeckLabel">DESTEN (1 TAŞ SEÇ)</span>
-              <div class="swap-tray" id="swapDeckTray"></div>
-              <span class="kicker" id="swapOffersLabel">SANA ÖZEL 3 GİZLİ TEKLİF</span>
-              <div class="swap-tray swap-offers-tray" id="swapOffersTray"></div>
-              <div class="setup-actions">
-                <button type="button" class="btn-ghost" id="swapSkipBtn">Değiştirmeden Geç</button>
-                <button type="button" class="btn-primary" id="swapConfirmBtn" disabled>Takası Onayla</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="player-strip player-strip-bottom" id="bottomStrip">
-          <div class="strip-identity">
-            <span class="turn-pip" id="bottomTurnPip"></span>
-            <span class="strip-name mono" id="bottomPlayerName">BEYAZ</span>
-            <span class="alert-badge mono hidden" id="checkBadge">ŞAH</span>
-          </div>
-          <div class="strip-captured" id="bottomCaptured"></div>
-          <div class="strip-actions">
-            <button type="button" class="btn-ghost compact-btn" id="threatBtn">Tehdit: KAPALI</button>
-            <button type="button" class="btn-ghost compact-btn" id="flipBtn">Çevir</button>
-          </div>
-        </div>
-
-        <div class="status-footer">
+    <!-- ==================== SCREEN 3: GAMEPLAY ==================== -->
+    <section id="screenGame" class="screen screen-game hidden" aria-label="Gameplay">
+      <header class="game-bar">
+        <div class="game-bar-left">
+          <button type="button" class="btn-ghost compact-btn" id="gameMenuBtn">← Menü</button>
           <span class="phase-pill mono" id="phaseLabel">DİZİLİM // BEYAZ</span>
-          <span class="turn-text" id="turnLabel"></span>
           <span class="seed-inline mono"><span id="seedLabel">TOHUM</span> <code id="seedValue">0</code></span>
         </div>
+        <div class="game-bar-right">
+          <button type="button" class="btn-ghost compact-btn" id="gameLogBtn">
+            <span id="gameLogLabel">Kayıt</span>
+            <span class="mono count-tag" id="moveCount">0</span>
+          </button>
+          <button type="button" class="btn-ghost compact-btn" id="gameSettingsBtn">Ayarlar</button>
+          <button type="button" class="btn-secondary compact-btn" id="gameRestartBtn">Yeniden</button>
+        </div>
+      </header>
 
-        <p class="hint-line" id="hintLine"></p>
-        <p class="error-line hidden" id="errorLine"></p>
-      </section>
-
-      <aside class="side-column">
-        <div class="panel dock-panel" id="deckPanel">
-          <div class="panel-header dock-header">
-            <span class="kicker" id="deckLabel">ORDUNU DİZ</span>
-            <span class="mono count-tag" id="deckCount">8</span>
+      <main class="workspace">
+        <section class="arena-column">
+          <div class="mutation-card" id="mutationBar">
+            <span class="mutation-pill mono" id="mutationLabel">MUTASYON</span>
+            <span class="mutation-desc" id="mutationDesc"></span>
           </div>
-          <div class="piece-tray" id="deckTray"></div>
-          <div id="setupControlsPanel" class="setup-controls-wrap">
-            <div class="setup-actions">
-              <button type="button" class="btn-ghost" id="autoFillBtn">Otomatik Diz</button>
-              <button type="button" class="btn-ghost" id="clearSetupBtn">Temizle</button>
-              <button type="button" class="btn-primary lock-btn" id="confirmSetupBtn">Dizilimi Kilitle</button>
+
+          <div class="player-strip" id="topStrip">
+            <div class="strip-identity">
+              <span class="turn-pip" id="topTurnPip"></span>
+              <span class="strip-name mono" id="topPlayerName">SİYAH</span>
+              <span class="strip-meta mono" id="topReserveSlots"></span>
+            </div>
+            <div class="strip-captured" id="topCaptured"></div>
+          </div>
+
+          <div class="board-frame" id="boardFrame">
+            <div class="material-bar" id="materialBar" title="Material Balance">
+              <div class="material-fill" id="materialFill"></div>
+            </div>
+            <div class="board-wrap">
+              <div class="board" id="board" role="grid" aria-label="NeoChess 6x6 Board"></div>
+              <svg class="check-vector-svg hidden" id="checkVectorSvg" viewBox="0 0 600 600" aria-hidden="true"></svg>
+            </div>
+
+            <div class="overlay hidden" id="privacyOverlay">
+              <div class="overlay-card">
+                <p class="kicker" id="privacyKicker">CİHAZI DEVRET</p>
+                <h2 id="privacyTitle">Cihazı Siyaha Ver</h2>
+                <p class="muted-text" id="privacyDesc"></p>
+                <button type="button" class="btn-primary" id="revealBlackBtn">Siyah Dizilimine Geç</button>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="promoOverlay">
+              <div class="overlay-card">
+                <h2 id="promoTitle">Piyon Terfisi</h2>
+                <div class="promo-choices" id="promoChoices"></div>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="gameOverOverlay">
+              <div class="overlay-card">
+                <p class="kicker mono" id="gameOverKicker">MAÇ BİTTİ</p>
+                <h2 id="gameOverTitle"></h2>
+                <p class="muted-text mono" id="gameOverMeta"></p>
+                <div class="setup-actions">
+                  <button type="button" class="btn-primary" id="rematchSameBtn">Aynı Desteyle Rövanş</button>
+                  <button type="button" class="btn-secondary" id="rematchNewBtn">Yeni Deste</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="revealOverlay">
+              <div class="overlay-card reveal-card">
+                <p class="kicker mono" id="revealTitle">AYNA DESTE AÇILIMI</p>
+                <div class="reveal-deck-grid" id="revealDeckGrid"></div>
+                <div class="reveal-mutation-box hidden" id="revealMutationBox">
+                  <span class="mutation-pill mono" id="revealMutationLabel">MAÇ MUTASYONU</span>
+                  <p class="reveal-mutation-text" id="revealMutationText"></p>
+                </div>
+                <button type="button" class="btn-primary full-width" id="revealContinueBtn">Gizli Takasa Geç</button>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="swapOverlay">
+              <div class="overlay-card swap-card">
+                <div class="panel-header">
+                  <span class="kicker mono" id="swapTitle">GİZLİ 1 TAŞ TAKASI</span>
+                  <span class="mono swap-timer-badge" id="swapTimerBadge">15 sn</span>
+                </div>
+                <div class="swap-timer-track">
+                  <div class="swap-timer-fill" id="swapTimerFill"></div>
+                </div>
+                <p class="muted-text small" id="swapSubtitle"></p>
+                <span class="kicker" id="swapYourDeckLabel">DESTEN (1 TAŞ SEÇ)</span>
+                <div class="swap-tray" id="swapDeckTray"></div>
+                <span class="kicker" id="swapOffersLabel">SANA ÖZEL 3 GİZLİ TEKLİF</span>
+                <div class="swap-tray swap-offers-tray" id="swapOffersTray"></div>
+                <div class="setup-actions">
+                  <button type="button" class="btn-ghost" id="swapSkipBtn">Değiştirmeden Geç</button>
+                  <button type="button" class="btn-primary" id="swapConfirmBtn" disabled>Takası Onayla</button>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="panel dock-panel hidden" id="reservePanel">
-          <div class="panel-header">
-            <span class="kicker" id="reserveLabel">YEDEK TAŞLAR</span>
-            <span class="mono count-tag" id="reserveCount">0</span>
-          </div>
-          <div class="piece-tray" id="reserveTray"></div>
-          <p class="muted-text small dock-hint" id="reserveHint"></p>
-          <div class="opp-reserve-row">
-            <span class="kicker" id="oppReserveLabel">RAKİP YEDEK</span>
-            <span class="mono" id="oppReserveValue">0</span>
-          </div>
-        </div>
-
-        <div class="secondary-drawer" id="secondaryDrawer">
-          <div class="mobile-drawer-bar">
-            <span class="kicker" id="drawerHeading">NEOCHESS // PANEL</span>
-            <button type="button" class="btn-ghost compact-btn" id="drawerCloseBtn">Kapat</button>
+          <div class="player-strip player-strip-bottom" id="bottomStrip">
+            <div class="strip-identity">
+              <span class="turn-pip" id="bottomTurnPip"></span>
+              <span class="strip-name mono" id="bottomPlayerName">BEYAZ</span>
+              <span class="alert-badge mono hidden" id="checkBadge">ŞAH</span>
+            </div>
+            <div class="strip-captured" id="bottomCaptured"></div>
+            <div class="strip-actions">
+              <button type="button" class="btn-ghost compact-btn" id="threatBtn">Tehdit: KAPALI</button>
+              <button type="button" class="btn-ghost compact-btn" id="flipBtn">Çevir</button>
+            </div>
           </div>
 
-          <div class="panel online-panel hidden" id="onlinePanel">
+          <div class="status-footer">
+            <span class="turn-text" id="turnLabel"></span>
+            <p class="hint-line" id="hintLine"></p>
+            <p class="error-line hidden" id="errorLine"></p>
+          </div>
+        </section>
+
+        <aside class="side-column">
+          <div class="panel dock-panel" id="deckPanel">
+            <div class="panel-header dock-header">
+              <span class="kicker" id="deckLabel">ORDUNU DİZ</span>
+              <span class="mono count-tag" id="deckCount">8</span>
+            </div>
+            <div class="piece-tray" id="deckTray"></div>
+            <div id="setupControlsPanel" class="setup-controls-wrap">
+              <div class="setup-actions">
+                <button type="button" class="btn-ghost" id="autoFillBtn">Otomatik Diz</button>
+                <button type="button" class="btn-ghost" id="clearSetupBtn">Temizle</button>
+                <button type="button" class="btn-primary lock-btn" id="confirmSetupBtn">Dizilimi Kilitle</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel dock-panel hidden" id="reservePanel">
             <div class="panel-header">
-              <span class="kicker" id="onlineTitle">ONLINE P2P MAÇ</span>
-              <span class="mono count-tag" id="p2pStatusTag">Çevrimdışı</span>
+              <span class="kicker" id="reserveLabel">YEDEK TAŞLAR</span>
+              <span class="mono count-tag" id="reserveCount">0</span>
             </div>
-            <p class="muted-text small" id="onlineDesc"></p>
-
-            <div class="setup-actions" id="onlineRoleBtns">
-              <button type="button" class="btn-secondary" id="hostMatchBtn">Maç Kur (Beyaz)</button>
-              <button type="button" class="btn-secondary" id="joinMatchBtn">Maça Katıl (Siyah)</button>
+            <div class="piece-tray" id="reserveTray"></div>
+            <p class="muted-text small dock-hint" id="reserveHint"></p>
+            <div class="opp-reserve-row">
+              <span class="kicker" id="oppReserveLabel">RAKİP YEDEK</span>
+              <span class="mono" id="oppReserveValue">0</span>
             </div>
-
-            <div class="hidden" id="roomHostBox">
-              <div class="room-code-display">
-                <span class="kicker" id="roomCodeLabel">Oda Kodu</span>
-                <strong class="mono room-code-big" id="roomCodeText">-----</strong>
-              </div>
-              <p class="muted-text small" id="roomLinkLabel"></p>
-              <div class="token-row">
-                <input type="text" class="token-input mono" id="roomLinkOut" readonly />
-                <button type="button" class="btn-primary" id="copyRoomLinkBtn">Linki Kopyala</button>
-              </div>
-            </div>
-
-            <div class="hidden" id="roomJoinBox">
-              <p class="muted-text small" id="joinRoomLabel"></p>
-              <div class="token-row">
-                <input type="text" class="token-input mono" id="roomCodeIn" maxlength="10" placeholder="K7M9P" />
-                <button type="button" class="btn-primary" id="joinRoomBtn">Odaya Katıl</button>
-              </div>
-            </div>
-
-            <details class="manual-fallback" id="manualFallbackBox">
-              <summary class="kicker" id="manualFallbackLabel">Manuel Kod Yedeği (röle engellenirse)</summary>
-              <div class="manual-fallback-inner">
-                <button type="button" class="btn-ghost full-width" id="manualHostBtn">Davet Kodu Üret</button>
-                <div class="hidden" id="hostBox">
-                  <p class="muted-text small" id="inviteCodeLabel"></p>
-                  <div class="token-row">
-                    <textarea class="token-box mono" id="hostInviteOut" readonly></textarea>
-                    <button type="button" class="btn-ghost" id="copyInviteBtn">Kopyala</button>
-                  </div>
-                  <p class="muted-text small" id="pasteReplyLabel"></p>
-                  <textarea class="token-box mono" id="hostReplyIn"></textarea>
-                  <button type="button" class="btn-primary full-width" id="connectReplyBtn">Bağlan</button>
-                </div>
-                <div class="hidden" id="joinBox">
-                  <p class="muted-text small" id="pasteInviteLabel"></p>
-                  <textarea class="token-box mono" id="guestInviteIn"></textarea>
-                  <button type="button" class="btn-primary full-width" id="acceptInviteBtn">Yanıt Kodu Üret</button>
-                  <div class="hidden" id="guestReplyWrap">
-                    <p class="muted-text small" id="replyCodeLabel"></p>
-                    <div class="token-row">
-                      <textarea class="token-box mono" id="guestReplyOut" readonly></textarea>
-                      <button type="button" class="btn-ghost" id="copyReplyBtn">Kopyala</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </details>
           </div>
+        </aside>
+      </main>
+    </section>
 
-          <div class="panel drawer-panel">
-            <div class="drawer-tabs" role="tablist">
-              <button type="button" class="drawer-tab" id="tabLogBtn">Kayıt</button>
-              <button type="button" class="drawer-tab" id="tabRulesBtn">Kurallar</button>
-              <button type="button" class="drawer-tab" id="tabStatsBtn">Skor</button>
-              <span class="mono count-tag" id="moveCount">0</span>
-            </div>
-
-            <div id="tabLogBody">
-              <div class="replay-bar">
-                <span class="kicker" id="logLabel">KAYIT</span>
-                <div class="replay-nav">
-                  <button type="button" class="btn-ghost compact-btn hidden" id="replayPrevBtn">&lt;</button>
-                  <button type="button" class="btn-ghost compact-btn hidden" id="replayNextBtn">&gt;</button>
-                  <button type="button" class="btn-ghost compact-btn hidden" id="replayLiveBtn">Son</button>
-                </div>
-              </div>
-              <ol class="move-log mono" id="moveLog"></ol>
-            </div>
-
-            <div id="tabRulesBody" class="hidden">
-              <div class="panel-header">
-                <span class="kicker" id="introTitle">NASIL OYNANIR</span>
-              </div>
-              <ul class="intro-list">
-                <li id="introRule1"></li>
-                <li id="introRule2"></li>
-                <li id="introRule3"></li>
-              </ul>
-            </div>
-
-            <div id="tabStatsBody" class="hidden">
-              <div class="panel-header">
-                <span class="kicker" id="statsTitle">YEREL İSTATİSTİK</span>
-                <button type="button" class="btn-ghost compact-btn" id="statsResetBtn">Sıfırla</button>
-              </div>
-              <div class="stats-grid mono" id="statsGrid"></div>
-            </div>
+    <!-- ==================== MODALS ==================== -->
+    <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="panel-header">
+          <h2 class="modal-title" id="settingsTitle">Ayarlar</h2>
+          <button type="button" class="btn-ghost compact-btn" id="settingsCloseBtn">✕</button>
+        </div>
+        <div class="settings-list">
+          <div class="setting-row">
+            <span class="setting-label" id="settingLangLabel">Dil / Language</span>
+            <button type="button" class="btn-secondary compact-btn" id="langBtn">EN</button>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label" id="settingSoundLabel">Ses Efektleri</span>
+            <button type="button" class="btn-secondary compact-btn" id="soundBtn">AÇIK</button>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label" id="settingThreatsLabel">Tehdit Vurgusu</span>
+            <button type="button" class="btn-secondary compact-btn" id="settingThreatsBtn">KAPALI</button>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label" id="settingFlipLabel">Tahtayı Çevir</span>
+            <button type="button" class="btn-secondary compact-btn" id="settingFlipBtn">Çevir</button>
           </div>
         </div>
-      </aside>
-    </main>
+      </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="rulesModal" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="panel-header">
+          <h2 class="modal-title" id="introTitle">Nasıl Oynanır</h2>
+          <button type="button" class="btn-ghost compact-btn" id="rulesCloseBtn">✕</button>
+        </div>
+        <ul class="intro-list">
+          <li id="introRule1"></li>
+          <li id="introRule2"></li>
+          <li id="introRule3"></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="statsModal" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="panel-header">
+          <h2 class="modal-title" id="statsTitle">Yerel İstatistik</h2>
+          <div class="modal-header-actions">
+            <button type="button" class="btn-ghost compact-btn" id="statsResetBtn">Sıfırla</button>
+            <button type="button" class="btn-ghost compact-btn" id="statsCloseBtn">✕</button>
+          </div>
+        </div>
+        <div class="stats-grid mono" id="statsGrid"></div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="logModal" role="dialog" aria-modal="true">
+      <div class="modal-card modal-card-wide">
+        <div class="panel-header">
+          <h2 class="modal-title" id="logLabel">Hamle Kaydı</h2>
+          <div class="replay-nav">
+            <button type="button" class="btn-ghost compact-btn hidden" id="replayPrevBtn">&lt;</button>
+            <button type="button" class="btn-ghost compact-btn hidden" id="replayNextBtn">&gt;</button>
+            <button type="button" class="btn-ghost compact-btn hidden" id="replayLiveBtn">Son</button>
+            <button type="button" class="btn-ghost compact-btn" id="logCloseBtn">✕</button>
+          </div>
+        </div>
+        <ol class="move-log mono" id="moveLog"></ol>
+      </div>
+    </div>
   </div>
 
   <script src="i18n.js"></script>
