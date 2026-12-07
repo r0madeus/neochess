@@ -1,0 +1,9 @@
+{
+  "install": "sed -i '/case \\$- in/,/esac/d' ~/.bashrc 2>/dev/null || true && python3 --version && node --version",
+  "terminals": [
+    {
+      "name": "neochess-dev",
+      "command": "python3 -m http.server 8080"
+    }
+  ]
+}
