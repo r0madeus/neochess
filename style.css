@@ -13,9 +13,11 @@
   --status-ok: #4ADE80;
   --r-xs: 2px;
   --r-sm: 4px;
-  --sq-light: #1F1F26;
-  --sq-dark: #121216;
-  --sq-setup: #1B2028;
+  --sq-light: #26262F;
+  --sq-dark: #141419;
+  --sq-setup-light: #2D3340;
+  --sq-setup-dark: #1B2029;
+  --sq-last-move: rgba(250, 250, 250, 0.09);
 }
 
 * {
@@ -50,7 +52,7 @@ body {
 }
 
 .app-shell {
-  max-width: 980px;
+  max-width: 1020px;
   margin: 0 auto;
   padding: 16px;
   display: flex;
@@ -91,10 +93,37 @@ body {
   flex-shrink: 0;
 }
 
+.rec-dot.connected {
+  background: var(--status-ok);
+}
+
 .topbar-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mode-switch {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  overflow: hidden;
+}
+
+.mode-switch button {
+  border: 0;
+  border-radius: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  background: transparent;
+  color: var(--ink-secondary);
+}
+
+.mode-switch button.active {
+  background: var(--elevated);
+  color: var(--ink-primary);
+  font-weight: 600;
 }
 
 .seed-box {
@@ -163,12 +192,12 @@ button:focus-visible {
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(280px, 492px) 1fr;
+  grid-template-columns: minmax(280px, 504px) 1fr;
   gap: 16px;
   align-items: start;
 }
 
-@media (max-width: 780px) {
+@media (max-width: 820px) {
   .workspace {
     grid-template-columns: 1fr;
   }
@@ -246,18 +275,35 @@ button:focus-visible {
   background: var(--sq-dark);
 }
 
-.square.setup-zone {
-  background: var(--sq-setup);
-  border-color: #2A313D;
+.square.setup-zone.light {
+  background: var(--sq-setup-light);
+  box-shadow: inset 0 0 0 1px rgba(250, 250, 250, 0.08);
+}
+
+.square.setup-zone.dark {
+  background: var(--sq-setup-dark);
+  box-shadow: inset 0 0 0 1px rgba(250, 250, 250, 0.08);
+}
+
+.square.last-move::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--sq-last-move);
+  pointer-events: none;
+}
+
+.square.drag-over {
+  border-color: var(--ink-primary);
 }
 
 .square.selected {
   border-color: var(--ink-primary);
-  background: #272732;
+  background: #32323F;
 }
 
 .square.in-check {
-  background: #3A1619;
+  background: #48181D;
   border-color: var(--signal-rec);
 }
 
@@ -267,7 +313,7 @@ button:focus-visible {
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: rgba(250, 250, 250, 0.35);
+  background: rgba(250, 250, 250, 0.42);
   pointer-events: none;
 }
 
@@ -298,9 +344,17 @@ button:focus-visible {
   left: 4px;
 }
 
+.piece-wrap {
+  width: 82%;
+  height: 82%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .piece-svg {
-  width: 72%;
-  height: 72%;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
@@ -320,7 +374,7 @@ button:focus-visible {
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
   padding: 20px;
-  max-width: 320px;
+  max-width: 340px;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -398,13 +452,13 @@ button:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  min-height: 44px;
+  min-height: 50px;
 }
 
 .tray-piece {
-  width: 44px;
-  height: 44px;
-  padding: 4px;
+  width: 48px;
+  height: 48px;
+  padding: 5px;
   background: var(--elevated);
   border: 1px solid var(--border);
   border-radius: var(--r-xs);
@@ -415,12 +469,12 @@ button:focus-visible {
 
 .tray-piece.selected {
   border-color: var(--ink-primary);
-  background: #272732;
+  background: #2C2C38;
 }
 
 .tray-piece .piece-svg {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
 }
 
 .setup-actions {
@@ -444,6 +498,28 @@ button:focus-visible {
   justify-content: space-between;
   padding-top: 8px;
   border-top: 1px solid var(--border);
+}
+
+.online-panel {
+  gap: 8px;
+}
+
+.token-box {
+  width: 100%;
+  min-height: 56px;
+  background: var(--canvas);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  padding: 6px 8px;
+  font-size: 11px;
+  resize: vertical;
+}
+
+.token-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 .log-panel {

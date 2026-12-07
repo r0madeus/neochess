@@ -1,5 +1,5 @@
 /*
- * NeoChess - UI Controller (Monokrom + REC, Hotseat Blind-Setup PvP)
+ * NeoChess - UI Controller (Monokrom + REC, Hotseat & Serverless P2P PvP)
  * Copyright (C) 2026 r0madeus
  * Licensed under GNU GPLv3.
  */
@@ -10,31 +10,85 @@
   var i18n = global.NeoChessI18n.createI18n("tr");
 
   var state = E.createMatch();
-  var selectedSetupIndex = null;
+  var playMode = "hotseat"; // "hotseat" | "online"
+  var myOnlineColor = null; // "w" | "b"
+  var onlineReady = { w: false, b: false };
+  var onlineWaiting = false;
+  var p2pStatusKey = "p2pIdle";
+  var soundEnabled = true;
+
+  var selectedSetupIndex = 0;
   var selectedBoardSq = null; // { r, c }
   var selectedReserveIndex = null;
   var pendingPromotion = null; // { move }
+  var lastMoveSquares = null; // { fromR, fromC, toR, toC }
   var errorKey = null;
+  var dragPayload = null; // { kind: "setup"|"board"|"reserve", index?, r?, c? }
 
-  var PIECE_PATHS = {
-    K: '<path d="M12 3v4M10 5h4M7 18h10l1-6-3.5-2.5L12 11l-2.5-1.5L6 12l1 6zM6 20h12"/>',
-    Q: '<path d="M5 17h14l1-9-4 3-4-6-4 6-4-3 1 9zM6 20h12"/><circle cx="4" cy="7" r="1"/><circle cx="12" cy="4" r="1"/><circle cx="20" cy="7" r="1"/>',
-    R: '<path d="M7 18h10l-1-8V7h2V4h-3v2h-2V4h-2v2H9V4H6v3h2v3l-1 8zM6 20h12"/>',
-    B: '<path d="M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 17h6l1-4c0-3-2-5-4-5s-4 2-4 5l1 4zM10.5 11.5l3 3M6 20h12"/>',
-    N: '<path d="M7 18h10v-2c0-3-2-5-4-7l2-2-2-3-4 2-3 4 2 2 2-1c0 2-3 4-3 7zM6 20h12"/>',
-    P: '<circle cx="12" cy="7" r="3"/><path d="M9 18h6l-1.5-7h-3L9 18zM7 20h10"/>'
+  var audioCtx = null;
+
+  function playSfx(kind) {
+    if (!soundEnabled) return;
+    try {
+      if (!audioCtx) {
+        var Ctx = global.AudioContext || global.webkitAudioContext;
+        if (!Ctx) return;
+        audioCtx = new Ctx();
+      }
+      var now = audioCtx.currentTime;
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (kind === "capture") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(90, now + 0.08);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      } else if (kind === "check") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(340, now + 0.14);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } else {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(170, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.05);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.start(now);
+        osc.stop(now + 0.06);
+      }
+    } catch (e) {}
+  }
+
+  // Bold, classic Staunton-inspired vector silhouettes
+  var PIECE_SHAPES = {
+    K: '<path d="M12 2.5v3M10.5 4h3"/><path d="M8 17.5h8l1.2-6.2-3.1-2.2L12 10.6 9.9 9.1 6.8 11.3 8 17.5z"/><rect x="6.5" y="18.2" width="11" height="2.3" rx="0.6"/>',
+    Q: '<circle cx="5" cy="7" r="1.2"/><circle cx="8.5" cy="5.2" r="1.2"/><circle cx="12" cy="4.2" r="1.3"/><circle cx="15.5" cy="5.2" r="1.2"/><circle cx="19" cy="7" r="1.2"/><path d="M6.2 17.5h11.6l1.3-8.7-3.4 2.8L12 6.8l-3.7 4.8-3.4-2.8 1.3 8.7z"/><rect x="6" y="18.2" width="12" height="2.3" rx="0.6"/>',
+    R: '<path d="M7 4h2.2v2h1.7V4h2.2v2h1.7V4H17v3.5l-1.3 1.3v8.7H8.3V8.8L7 7.5V4z"/><rect x="6.5" y="18.2" width="11" height="2.3" rx="0.6"/>',
+    B: '<circle cx="12" cy="4.2" r="1.4"/><path d="M12 6c-2.8 1.8-4 4.4-3.2 7.5l-.8 4h8l-.8-4C16 10.4 14.8 7.8 12 6z"/><path d="M10.3 10.5l3.4 3.2"/><rect x="6.5" y="18.2" width="11" height="2.3" rx="0.6"/>',
+    N: '<path d="M8 17.5h8.8v-2.2c0-3.2-1.8-5.4-3.7-7.1l1.7-1.9L12.6 4 8.2 5.6 5.6 9.4l1.9 1.7 2.4-1c0 2.1-2.1 4.1-1.9 7.4z"/><rect x="6.5" y="18.2" width="11" height="2.3" rx="0.6"/>',
+    P: '<circle cx="12" cy="7" r="2.8"/><path d="M9.6 10.2h4.8l1.6 7.3H8l1.6-7.3z"/><rect x="6.8" y="18.2" width="10.4" height="2.3" rx="0.6"/>'
   };
 
   function createPieceSvg(type, color) {
-    var fill = color === E.WHITE ? "#FAFAFA" : "#18181D";
-    var stroke = color === E.WHITE ? "#09090B" : "#D4D4D8";
+    var fill = color === E.WHITE ? "#FAFAFA" : "#18181F";
+    var stroke = color === E.WHITE ? "#09090B" : "#D4D4DC";
     return (
       '<svg class="piece-svg" viewBox="0 0 24 24" fill="' +
       fill +
       '" stroke="' +
       stroke +
-      '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      PIECE_PATHS[type] +
+      '" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      PIECE_SHAPES[type] +
       "</svg>"
     );
   }
@@ -51,10 +105,122 @@
   }
 
   function getActiveSetupColor() {
+    if (playMode === "online") {
+      if (state.phase === "setup_online" && !onlineWaiting) {
+        return myOnlineColor;
+      }
+      return null;
+    }
     if (state.phase === "setup_w") return E.WHITE;
     if (state.phase === "setup_b") return E.BLACK;
     return null;
   }
+
+  function finalizeOnlineReveal() {
+    state.board = [];
+    for (var r = 0; r < E.ROWS; r++) {
+      var row = [];
+      for (var c = 0; c < E.COLS; c++) {
+        var wCell = state.setupBoards.w[r][c];
+        var bCell = state.setupBoards.b[r][c];
+        row.push(wCell ? { color: E.WHITE, type: wCell.type } : bCell ? { color: E.BLACK, type: bCell.type } : null);
+      }
+      state.board.push(row);
+    }
+
+    var whiteInCheck = E.isInCheck(state.board, E.WHITE);
+    var blackInCheck = E.isInCheck(state.board, E.BLACK);
+    if (blackInCheck && !whiteInCheck) {
+      state.turn = E.BLACK;
+      state.revealCheckNote = true;
+    } else {
+      state.turn = E.WHITE;
+      state.revealCheckNote = false;
+    }
+
+    state.phase = "play";
+    onlineWaiting = false;
+    clearSelection();
+    render();
+  }
+
+  var p2p = global.NeoChessP2P.createP2PSession({
+    onOpen: function (role) {
+      myOnlineColor = role;
+      p2pStatusKey = "p2pConnected";
+      onlineReady = { w: false, b: false };
+      onlineWaiting = false;
+      if (role === E.WHITE) {
+        state = E.createMatch();
+        state.phase = "setup_online";
+        p2p.send({ type: "hello", seed: state.seed });
+        selectedSetupIndex = 0;
+        lastMoveSquares = null;
+        render();
+      }
+    },
+    onClose: function () {
+      p2pStatusKey = "p2pIdle";
+      render();
+    },
+    onMessage: function (msg) {
+      if (msg.type === "hello") {
+        state = E.createMatch(msg.seed);
+        state.phase = "setup_online";
+        onlineReady = { w: false, b: false };
+        onlineWaiting = false;
+        selectedSetupIndex = 0;
+        lastMoveSquares = null;
+        render();
+      } else if (msg.type === "setup_ready") {
+        var opp = msg.color;
+        state.setupBoards[opp] = [];
+        for (var r = 0; r < E.ROWS; r++) {
+          var row = [];
+          for (var c = 0; c < E.COLS; c++) {
+            row.push(null);
+          }
+          state.setupBoards[opp].push(row);
+        }
+        msg.placements.forEach(function (p) {
+          state.setupBoards[opp][p.r][p.c] = { color: opp, type: p.type };
+        });
+        state.reserves[opp] = msg.reserve.slice();
+        state.unplaced[opp] = [];
+        onlineReady[opp] = true;
+        if (onlineReady.w && onlineReady.b) {
+          finalizeOnlineReveal();
+        } else {
+          render();
+        }
+      } else if (msg.type === "move") {
+        var ok = E.executeBoardMove(state, msg.move, msg.promo);
+        if (ok) {
+          lastMoveSquares = msg.move;
+          playSfx(E.isInCheck(state.board, state.turn) ? "check" : "move");
+          clearSelection();
+          render();
+        }
+      } else if (msg.type === "deploy") {
+        var depOk = E.executeDeploy(state, msg.reserveIndex, msg.toR, msg.toC);
+        if (depOk) {
+          lastMoveSquares = { fromR: msg.toR, fromC: msg.toC, toR: msg.toR, toC: msg.toC };
+          playSfx(E.isInCheck(state.board, state.turn) ? "check" : "move");
+          clearSelection();
+          render();
+        }
+      } else if (msg.type === "rematch") {
+        state = E.createMatch(msg.seed);
+        state.phase = "setup_online";
+        onlineReady = { w: false, b: false };
+        onlineWaiting = false;
+        selectedSetupIndex = 0;
+        lastMoveSquares = null;
+        clearSelection();
+        render();
+      }
+    }
+  });
 
   function renderTopbar() {
     el("appTitle").textContent = i18n.t("appTitle");
@@ -62,13 +228,31 @@
     el("seedLabel").textContent = i18n.t("seedLabel");
     el("seedValue").textContent = String(state.seed);
     el("langBtn").textContent = i18n.t("langToggle");
+    el("soundBtn").textContent = soundEnabled ? i18n.t("soundOn") : i18n.t("soundOff");
     el("newMatchBtn").textContent = i18n.t("newMatch");
+    el("modeHotseatBtn").textContent = i18n.t("modeHotseat");
+    el("modeOnlineBtn").textContent = i18n.t("modeOnline");
+
+    el("modeHotseatBtn").classList.toggle("active", playMode === "hotseat");
+    el("modeOnlineBtn").classList.toggle("active", playMode === "online");
+    el("recDot").classList.toggle("connected", playMode === "online" && p2p.isConnected());
   }
 
   function renderStatusBar() {
     var phaseEl = el("phaseLabel");
     var turnEl = el("turnLabel");
     var checkBadge = el("checkBadge");
+
+    if (playMode === "online" && state.phase === "setup_online") {
+      phaseEl.textContent = myOnlineColor === E.WHITE ? i18n.t("phaseSetupWhite") : i18n.t("phaseSetupBlack");
+      turnEl.textContent = onlineWaiting
+        ? i18n.t("waitingOpponentSetup")
+        : myOnlineColor === E.WHITE
+        ? i18n.t("youAreWhite")
+        : i18n.t("youAreBlack");
+      checkBadge.classList.add("hidden");
+      return;
+    }
 
     if (state.phase === "setup_w") {
       phaseEl.textContent = i18n.t("phaseSetupWhite");
@@ -84,7 +268,12 @@
       checkBadge.classList.add("hidden");
     } else if (state.phase === "play") {
       phaseEl.textContent = i18n.t("phasePlay");
-      turnEl.textContent = state.turn === E.WHITE ? i18n.t("turnWhite") : i18n.t("turnBlack");
+      var baseTurn = state.turn === E.WHITE ? i18n.t("turnWhite") : i18n.t("turnBlack");
+      if (playMode === "online" && myOnlineColor && state.turn !== myOnlineColor) {
+        turnEl.textContent = i18n.t("waitingOpponentMove");
+      } else {
+        turnEl.textContent = baseTurn;
+      }
       if (E.isInCheck(state.board, state.turn)) {
         checkBadge.textContent = i18n.t("checkBanner");
         checkBadge.classList.remove("hidden");
@@ -104,14 +293,26 @@
     }
   }
 
+  function canInteractBoard() {
+    if (playMode === "online") {
+      if (state.phase === "setup_online") return !onlineWaiting && Boolean(myOnlineColor);
+      if (state.phase === "play") return p2p.isConnected() && state.turn === myOnlineColor;
+      return false;
+    }
+    return state.phase === "setup_w" || state.phase === "setup_b" || state.phase === "play";
+  }
+
   function renderBoard() {
     var boardEl = el("board");
     boardEl.innerHTML = "";
     var setupColor = getActiveSetupColor();
+    if (!setupColor && playMode === "online" && state.phase === "setup_online" && onlineWaiting) {
+      setupColor = myOnlineColor;
+    }
 
     var legalMovesForSelected = [];
     var legalDeploysForSelected = [];
-    if (state.phase === "play") {
+    if (state.phase === "play" && canInteractBoard()) {
       if (selectedBoardSq) {
         legalMovesForSelected = E.getLegalBoardMoves(state.board, state.turn).filter(function (m) {
           return m.fromR === selectedBoardSq.r && m.fromC === selectedBoardSq.c;
@@ -139,6 +340,15 @@
 
         if (setupColor && E.isSetupRow(setupColor, r)) {
           sq.classList.add("setup-zone");
+        }
+
+        if (
+          state.phase === "play" &&
+          lastMoveSquares &&
+          ((lastMoveSquares.fromR === r && lastMoveSquares.fromC === c) ||
+            (lastMoveSquares.toR === r && lastMoveSquares.toC === c))
+        ) {
+          sq.classList.add("last-move");
         }
 
         var piece = null;
@@ -170,7 +380,31 @@
         }
 
         if (piece) {
-          sq.innerHTML += createPieceSvg(piece.type, piece.color);
+          var wrap = document.createElement("div");
+          wrap.className = "piece-wrap";
+          wrap.innerHTML = createPieceSvg(piece.type, piece.color);
+
+          var isDraggable =
+            canInteractBoard() &&
+            ((setupColor && E.isSetupRow(setupColor, r)) ||
+              (state.phase === "play" && piece.color === state.turn));
+
+          if (isDraggable) {
+            wrap.draggable = true;
+            (function (row, col, isSetup) {
+              wrap.addEventListener("dragstart", function (ev) {
+                dragPayload = isSetup
+                  ? { kind: "setupBoard", r: row, c: col }
+                  : { kind: "board", r: row, c: col };
+                if (!isSetup) {
+                  selectedBoardSq = { r: row, c: col };
+                  selectedReserveIndex = null;
+                }
+                if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+              });
+            })(r, c, Boolean(setupColor));
+          }
+          sq.appendChild(wrap);
         }
 
         if (r === E.ROWS - 1) {
@@ -186,18 +420,55 @@
           sq.appendChild(rSpan);
         }
 
-        (function (row, col) {
-          sq.addEventListener("click", function () {
+        (function (row, col, cellEl) {
+          cellEl.addEventListener("click", function () {
             onSquareClick(row, col);
           });
-        })(r, c);
+          cellEl.addEventListener("dragover", function (ev) {
+            if (!dragPayload) return;
+            ev.preventDefault();
+            cellEl.classList.add("drag-over");
+          });
+          cellEl.addEventListener("dragleave", function () {
+            cellEl.classList.remove("drag-over");
+          });
+          cellEl.addEventListener("drop", function (ev) {
+            ev.preventDefault();
+            cellEl.classList.remove("drag-over");
+            onSquareDrop(row, col);
+          });
+        })(r, c, sq);
 
         boardEl.appendChild(sq);
       }
     }
   }
 
+  function renderOnlinePanel() {
+    var panel = el("onlinePanel");
+    if (playMode !== "online") {
+      panel.classList.add("hidden");
+      return;
+    }
+    panel.classList.remove("hidden");
+    el("onlineTitle").textContent = i18n.t("onlineTitle");
+    el("onlineDesc").textContent = i18n.t("onlineDesc");
+    el("p2pStatusTag").textContent = i18n.t(p2pStatusKey);
+    el("hostMatchBtn").textContent = i18n.t("hostMatch");
+    el("joinMatchBtn").textContent = i18n.t("joinMatch");
+    el("inviteCodeLabel").textContent = i18n.t("inviteCodeLabel");
+    el("pasteReplyLabel").textContent = i18n.t("pasteReplyLabel");
+    el("connectReplyBtn").textContent = i18n.t("connectReplyBtn");
+    el("pasteInviteLabel").textContent = i18n.t("pasteInviteLabel");
+    el("acceptInviteBtn").textContent = i18n.t("acceptInviteBtn");
+    el("replyCodeLabel").textContent = i18n.t("replyCodeLabel");
+    el("copyInviteBtn").textContent = i18n.t("copyCode");
+    el("copyReplyBtn").textContent = i18n.t("copyCode");
+  }
+
   function renderSidePanels() {
+    renderOnlinePanel();
+
     var setupColor = getActiveSetupColor();
     var deckTray = el("deckTray");
     var setupControls = el("setupControlsPanel");
@@ -206,40 +477,59 @@
     var errorLine = el("errorLine");
 
     el("deckLabel").textContent = i18n.t("deckLabel");
-    el("deckCount").textContent = String(state.deck.length);
     deckTray.innerHTML = "";
 
-    if (setupColor) {
-      setupControls.classList.remove("hidden");
+    if (setupColor || (playMode === "online" && state.phase === "setup_online")) {
+      var activeSetup = setupColor || myOnlineColor;
+      setupControls.classList.toggle("hidden", onlineWaiting || !activeSetup);
       reservePanel.classList.add("hidden");
 
-      var pool = state.unplaced[setupColor];
-      el("deckCount").textContent = String(pool.length) + "/" + String(state.deck.length);
+      if (activeSetup) {
+        var pool = state.unplaced[activeSetup];
+        el("deckCount").textContent = String(pool.length) + "/" + String(state.deck.length);
 
-      pool.forEach(function (type, idx) {
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "tray-piece" + (selectedSetupIndex === idx ? " selected" : "");
-        btn.innerHTML = createPieceSvg(type, setupColor);
-        btn.title = i18n.t("piece" + type);
-        btn.addEventListener("click", function () {
-          selectedSetupIndex = selectedSetupIndex === idx ? null : idx;
-          errorKey = null;
-          render();
+        pool.forEach(function (type, idx) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "tray-piece" + (selectedSetupIndex === idx ? " selected" : "");
+          btn.innerHTML = createPieceSvg(type, activeSetup);
+          btn.title = i18n.t("piece" + type);
+          btn.draggable = !onlineWaiting;
+          btn.addEventListener("dragstart", function () {
+            dragPayload = { kind: "setup", index: idx };
+            selectedSetupIndex = idx;
+          });
+          btn.addEventListener("click", function () {
+            if (onlineWaiting) return;
+            selectedSetupIndex = selectedSetupIndex === idx ? null : idx;
+            errorKey = null;
+            render();
+          });
+          deckTray.appendChild(btn);
         });
-        deckTray.appendChild(btn);
-      });
+      } else {
+        el("deckCount").textContent = String(state.deck.length);
+      }
 
       el("autoFillBtn").textContent = i18n.t("autoFillSetup");
       el("clearSetupBtn").textContent = i18n.t("clearSetup");
       el("confirmSetupBtn").textContent =
-        setupColor === E.WHITE ? i18n.t("confirmWhiteSetup") : i18n.t("confirmBlackSetup");
+        playMode === "online"
+          ? i18n.t("confirmOnlineSetup")
+          : activeSetup === E.WHITE
+          ? i18n.t("confirmWhiteSetup")
+          : i18n.t("confirmBlackSetup");
 
       hintLine.textContent =
-        selectedSetupIndex !== null ? i18n.t("clickSquareToPlace") : i18n.t("setupHint");
+        onlineWaiting
+          ? i18n.t("waitingOpponentSetup")
+          : selectedSetupIndex !== null
+          ? i18n.t("clickSquareToPlace")
+          : i18n.t("setupHint");
     } else {
       setupControls.classList.add("hidden");
       reservePanel.classList.remove("hidden");
+      el("deckCount").textContent = String(state.deck.length);
 
       state.deck.forEach(function (type) {
         var chip = document.createElement("div");
@@ -249,9 +539,9 @@
         deckTray.appendChild(chip);
       });
 
-      var activeColor = state.turn;
-      var oppColor = activeColor === E.WHITE ? E.BLACK : E.WHITE;
-      var myReserve = state.reserves[activeColor];
+      var viewColor = playMode === "online" && myOnlineColor ? myOnlineColor : state.turn;
+      var oppColor = viewColor === E.WHITE ? E.BLACK : E.WHITE;
+      var myReserve = state.reserves[viewColor];
       var oppReserve = state.reserves[oppColor];
 
       el("reserveLabel").textContent = i18n.t("reserveLabel");
@@ -272,10 +562,16 @@
           var rBtn = document.createElement("button");
           rBtn.type = "button";
           rBtn.className = "tray-piece" + (selectedReserveIndex === idx ? " selected" : "");
-          rBtn.innerHTML = createPieceSvg(type, activeColor);
+          rBtn.innerHTML = createPieceSvg(type, viewColor);
           rBtn.title = i18n.t("piece" + type);
+          rBtn.draggable = canInteractBoard();
+          rBtn.addEventListener("dragstart", function () {
+            dragPayload = { kind: "reserve", index: idx };
+            selectedBoardSq = null;
+            selectedReserveIndex = idx;
+          });
           rBtn.addEventListener("click", function () {
-            if (state.phase !== "play") return;
+            if (!canInteractBoard() || state.phase !== "play") return;
             selectedBoardSq = null;
             selectedReserveIndex = selectedReserveIndex === idx ? null : idx;
             render();
@@ -322,7 +618,7 @@
 
   function renderOverlays() {
     var privacyOverlay = el("privacyOverlay");
-    if (state.phase === "privacy") {
+    if (playMode === "hotseat" && state.phase === "privacy") {
       el("privacyKicker").textContent = i18n.t("phasePrivacy");
       el("privacyTitle").textContent = i18n.t("privacyTitle");
       el("privacyDesc").textContent = i18n.t("privacyDesc");
@@ -345,9 +641,7 @@
         btn.addEventListener("click", function () {
           var move = pendingPromotion.move;
           pendingPromotion = null;
-          E.executeBoardMove(state, move, type);
-          clearSelection();
-          render();
+          commitMove(move, type);
         });
         choicesEl.appendChild(btn);
       });
@@ -365,19 +659,93 @@
     renderOverlays();
   }
 
+  function commitMove(move, promoType) {
+    var hadTarget = Boolean(state.board[move.toR][move.toC]);
+    if (!E.executeBoardMove(state, move, promoType)) return false;
+    lastMoveSquares = move;
+    if (playMode === "online") {
+      p2p.send({ type: "move", move: move, promo: promoType || null });
+    }
+    playSfx(E.isInCheck(state.board, state.turn) ? "check" : hadTarget ? "capture" : "move");
+    clearSelection();
+    render();
+    return true;
+  }
+
+  function commitDeploy(reserveIndex, r, c) {
+    if (!E.executeDeploy(state, reserveIndex, r, c)) return false;
+    lastMoveSquares = { fromR: r, fromC: c, toR: r, toC: c };
+    if (playMode === "online") {
+      p2p.send({ type: "deploy", reserveIndex: reserveIndex, toR: r, toC: c });
+    }
+    playSfx(E.isInCheck(state.board, state.turn) ? "check" : "move");
+    clearSelection();
+    render();
+    return true;
+  }
+
+  function onSquareDrop(r, c) {
+    var payload = dragPayload;
+    dragPayload = null;
+    if (!payload || !canInteractBoard()) return;
+
+    var setupColor = getActiveSetupColor();
+    if (setupColor) {
+      if (!E.isSetupRow(setupColor, r)) return;
+      if (payload.kind === "setup" && !state.setupBoards[setupColor][r][c]) {
+        if (E.placeSetupPiece(state, setupColor, payload.index, r, c)) {
+          playSfx("move");
+          selectedSetupIndex = state.unplaced[setupColor].length > 0 ? 0 : null;
+          render();
+        }
+      } else if (payload.kind === "setupBoard" && !state.setupBoards[setupColor][r][c]) {
+        var moved = state.setupBoards[setupColor][payload.r][payload.c];
+        if (moved) {
+          state.setupBoards[setupColor][payload.r][payload.c] = null;
+          state.setupBoards[setupColor][r][c] = moved;
+          playSfx("move");
+          render();
+        }
+      }
+      return;
+    }
+
+    if (state.phase !== "play" || pendingPromotion) return;
+    if (payload.kind === "reserve") {
+      commitDeploy(payload.index, r, c);
+    } else if (payload.kind === "board") {
+      var candidate = { fromR: payload.r, fromC: payload.c, toR: r, toC: c };
+      var moving = state.board[payload.r][payload.c];
+      var isLegal = E.getLegalBoardMoves(state.board, state.turn).some(function (m) {
+        return m.fromR === candidate.fromR && m.fromC === candidate.fromC && m.toR === candidate.toR && m.toC === candidate.toC;
+      });
+      if (!isLegal) return;
+      if (moving && moving.type === "P" && (r === 0 || r === E.ROWS - 1)) {
+        pendingPromotion = { move: candidate };
+        render();
+        return;
+      }
+      commitMove(candidate);
+    }
+  }
+
   function onSquareClick(r, c) {
+    if (!canInteractBoard()) return;
+
     var setupColor = getActiveSetupColor();
     if (setupColor) {
       if (!E.isSetupRow(setupColor, r)) return;
       var existing = state.setupBoards[setupColor][r][c];
       if (existing) {
         E.removeSetupPiece(state, setupColor, r, c);
+        playSfx("move");
         errorKey = null;
         render();
         return;
       }
       if (selectedSetupIndex !== null) {
         E.placeSetupPiece(state, setupColor, selectedSetupIndex, r, c);
+        playSfx("move");
         if (selectedSetupIndex >= state.unplaced[setupColor].length) {
           selectedSetupIndex = state.unplaced[setupColor].length > 0 ? 0 : null;
         }
@@ -389,16 +757,10 @@
 
     if (state.phase !== "play" || pendingPromotion) return;
 
-    // Try reserve deploy
     if (selectedReserveIndex !== null) {
-      if (E.executeDeploy(state, selectedReserveIndex, r, c)) {
-        clearSelection();
-        render();
-        return;
-      }
+      if (commitDeploy(selectedReserveIndex, r, c)) return;
     }
 
-    // Try board move
     if (selectedBoardSq) {
       if (selectedBoardSq.r === r && selectedBoardSq.c === c) {
         selectedBoardSq = null;
@@ -418,14 +780,11 @@
           render();
           return;
         }
-        E.executeBoardMove(state, candidate);
-        clearSelection();
-        render();
+        commitMove(candidate);
         return;
       }
     }
 
-    // Select own piece
     var clicked = state.board[r][c];
     if (clicked && clicked.color === state.turn) {
       selectedReserveIndex = null;
@@ -437,11 +796,118 @@
     }
   }
 
-  // Bind controls
-  el("newMatchBtn").addEventListener("click", function () {
+  // Controls
+  el("modeHotseatBtn").addEventListener("click", function () {
+    playMode = "hotseat";
+    p2p.cleanup();
+    p2pStatusKey = "p2pIdle";
+    myOnlineColor = null;
+    onlineWaiting = false;
     state = E.createMatch();
+    lastMoveSquares = null;
     pendingPromotion = null;
     clearSelection();
+    selectedSetupIndex = 0;
+    render();
+  });
+
+  el("modeOnlineBtn").addEventListener("click", function () {
+    playMode = "online";
+    state = E.createMatch();
+    lastMoveSquares = null;
+    pendingPromotion = null;
+    clearSelection();
+    render();
+  });
+
+  el("hostMatchBtn").addEventListener("click", function () {
+    el("hostBox").classList.remove("hidden");
+    el("joinBox").classList.add("hidden");
+    el("hostInviteOut").value = "";
+    p2pStatusKey = "p2pGathering";
+    render();
+    p2p.createHostInvite().then(function (token) {
+      el("hostInviteOut").value = token;
+      p2pStatusKey = "p2pWaitingReply";
+      render();
+    }).catch(function () {
+      errorKey = "p2pError";
+      p2pStatusKey = "p2pIdle";
+      render();
+    });
+  });
+
+  el("joinMatchBtn").addEventListener("click", function () {
+    el("joinBox").classList.remove("hidden");
+    el("hostBox").classList.add("hidden");
+    el("guestReplyWrap").classList.add("hidden");
+    render();
+  });
+
+  el("acceptInviteBtn").addEventListener("click", function () {
+    var token = el("guestInviteIn").value;
+    p2pStatusKey = "p2pGathering";
+    errorKey = null;
+    render();
+    p2p.acceptHostInvite(token).then(function (replyToken) {
+      el("guestReplyOut").value = replyToken;
+      el("guestReplyWrap").classList.remove("hidden");
+      p2pStatusKey = "p2pWaitingReply";
+      render();
+    }).catch(function () {
+      errorKey = "p2pError";
+      p2pStatusKey = "p2pIdle";
+      render();
+    });
+  });
+
+  el("connectReplyBtn").addEventListener("click", function () {
+    var reply = el("hostReplyIn").value;
+    errorKey = null;
+    p2p.applyGuestReply(reply).catch(function () {
+      errorKey = "p2pError";
+      render();
+    });
+  });
+
+  function wireCopy(btnId, textareaId) {
+    el(btnId).addEventListener("click", function () {
+      var ta = el(textareaId);
+      ta.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ta.value);
+      } else {
+        document.execCommand("copy");
+      }
+      el(btnId).textContent = i18n.t("copied");
+      setTimeout(function () {
+        el(btnId).textContent = i18n.t("copyCode");
+      }, 1200);
+    });
+  }
+
+  wireCopy("copyInviteBtn", "hostInviteOut");
+  wireCopy("copyReplyBtn", "guestReplyOut");
+
+  el("newMatchBtn").addEventListener("click", function () {
+    if (playMode === "online" && p2p.isConnected()) {
+      state = E.createMatch();
+      state.phase = "setup_online";
+      onlineReady = { w: false, b: false };
+      onlineWaiting = false;
+      p2p.send({ type: "rematch", seed: state.seed });
+    } else {
+      state = E.createMatch();
+    }
+    pendingPromotion = null;
+    lastMoveSquares = null;
+    clearSelection();
+    selectedSetupIndex = 0;
+    render();
+  });
+
+  el("soundBtn").addEventListener("click", function () {
+    soundEnabled = !soundEnabled;
     render();
   });
 
@@ -456,6 +922,7 @@
     E.autoFillSetup(state, color, 1);
     selectedSetupIndex = state.unplaced[color].length > 0 ? 0 : null;
     errorKey = null;
+    playSfx("move");
     render();
   });
 
@@ -471,6 +938,41 @@
   el("confirmSetupBtn").addEventListener("click", function () {
     var color = getActiveSetupColor();
     if (!color) return;
+
+    if (playMode === "online") {
+      var check = E.validateSetup(state, color);
+      if (!check.ok) {
+        errorKey = check.error;
+        render();
+        return;
+      }
+      var placements = [];
+      for (var r = 0; r < E.ROWS; r++) {
+        for (var c = 0; c < E.COLS; c++) {
+          if (state.setupBoards[color][r][c]) {
+            placements.push({ r: r, c: c, type: state.setupBoards[color][r][c].type });
+          }
+        }
+      }
+      state.reserves[color] = state.unplaced[color].slice();
+      state.unplaced[color] = [];
+      onlineReady[color] = true;
+      onlineWaiting = true;
+      p2p.send({
+        type: "setup_ready",
+        color: color,
+        placements: placements,
+        reserve: state.reserves[color]
+      });
+      clearSelection();
+      if (onlineReady.w && onlineReady.b) {
+        finalizeOnlineReveal();
+      } else {
+        render();
+      }
+      return;
+    }
+
     var res = E.confirmSetup(state, color);
     if (!res.ok) {
       errorKey = res.error;
@@ -489,7 +991,5 @@
     }
   });
 
-  // Initial selection
-  selectedSetupIndex = 0;
   render();
 })(window);

@@ -13,25 +13,30 @@
         <span class="rec-dot" id="recDot" aria-hidden="true"></span>
         <div>
           <h1 id="appTitle">NEOCHESS</h1>
-          <p class="kicker" id="appSubtitle">6x6 AYNA DESTE // GIZLI DIZILIM</p>
+          <p class="kicker" id="appSubtitle">6x6 AYNA DESTE // GİZLİ DİZİLİM</p>
         </div>
       </div>
       <div class="topbar-actions">
+        <div class="mode-switch" role="group">
+          <button type="button" id="modeHotseatBtn" class="active">Aynı Cihaz</button>
+          <button type="button" id="modeOnlineBtn">Online PvP</button>
+        </div>
         <div class="seed-box" title="Seed">
           <span class="kicker" id="seedLabel">TOHUM</span>
           <code id="seedValue" class="mono">0</code>
         </div>
+        <button type="button" class="btn-ghost" id="soundBtn">SES: AÇIK</button>
         <button type="button" class="btn-ghost" id="langBtn">EN</button>
-        <button type="button" class="btn-secondary" id="newMatchBtn">Yeni Mac</button>
+        <button type="button" class="btn-secondary" id="newMatchBtn">Yeni Maç</button>
       </div>
     </header>
 
     <main class="workspace">
       <section class="board-column">
         <div class="status-bar">
-          <span class="phase-pill mono" id="phaseLabel">DIZILIM // BEYAZ</span>
+          <span class="phase-pill mono" id="phaseLabel">DİZİLİM // BEYAZ</span>
           <span class="turn-text" id="turnLabel"></span>
-          <span class="alert-badge mono hidden" id="checkBadge">SAH</span>
+          <span class="alert-badge mono hidden" id="checkBadge">ŞAH</span>
         </div>
 
         <div class="board-frame">
@@ -39,10 +44,10 @@
 
           <div class="overlay hidden" id="privacyOverlay">
             <div class="overlay-card">
-              <p class="kicker" id="privacyKicker">CIHAZI DEVRET</p>
-              <h2 id="privacyTitle">Cihazi Siyaha Ver</h2>
+              <p class="kicker" id="privacyKicker">CİHAZI DEVRET</p>
+              <h2 id="privacyTitle">Cihazı Siyaha Ver</h2>
               <p class="muted-text" id="privacyDesc"></p>
-              <button type="button" class="btn-primary" id="revealBlackBtn">Siyah Dizilimine Gec</button>
+              <button type="button" class="btn-primary" id="revealBlackBtn">Siyah Dizilimine Geç</button>
             </div>
           </div>
 
@@ -59,6 +64,43 @@
       </section>
 
       <aside class="side-column">
+        <div class="panel online-panel hidden" id="onlinePanel">
+          <div class="panel-header">
+            <span class="kicker" id="onlineTitle">ONLINE P2P MAÇ</span>
+            <span class="mono count-tag" id="p2pStatusTag">Çevrimdışı</span>
+          </div>
+          <p class="muted-text small" id="onlineDesc"></p>
+
+          <div class="setup-actions" id="onlineRoleBtns">
+            <button type="button" class="btn-secondary" id="hostMatchBtn">Maç Kur (Beyaz)</button>
+            <button type="button" class="btn-secondary" id="joinMatchBtn">Maça Katıl (Siyah)</button>
+          </div>
+
+          <div class="hidden" id="hostBox">
+            <p class="muted-text small" id="inviteCodeLabel"></p>
+            <div class="token-row">
+              <textarea class="token-box mono" id="hostInviteOut" readonly></textarea>
+              <button type="button" class="btn-ghost" id="copyInviteBtn">Kopyala</button>
+            </div>
+            <p class="muted-text small" id="pasteReplyLabel"></p>
+            <textarea class="token-box mono" id="hostReplyIn"></textarea>
+            <button type="button" class="btn-primary full-width" id="connectReplyBtn">Bağlan</button>
+          </div>
+
+          <div class="hidden" id="joinBox">
+            <p class="muted-text small" id="pasteInviteLabel"></p>
+            <textarea class="token-box mono" id="guestInviteIn"></textarea>
+            <button type="button" class="btn-primary full-width" id="acceptInviteBtn">Yanıt Kodu Üret</button>
+            <div class="hidden" id="guestReplyWrap">
+              <p class="muted-text small" id="replyCodeLabel"></p>
+              <div class="token-row">
+                <textarea class="token-box mono" id="guestReplyOut" readonly></textarea>
+                <button type="button" class="btn-ghost" id="copyReplyBtn">Kopyala</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="panel">
           <div class="panel-header">
             <span class="kicker" id="deckLabel">AYNA DESTE</span>
@@ -77,13 +119,13 @@
 
         <div class="panel hidden" id="reservePanel">
           <div class="panel-header">
-            <span class="kicker" id="reserveLabel">YEDEK TASLAR</span>
+            <span class="kicker" id="reserveLabel">YEDEK TAŞLAR</span>
             <span class="mono count-tag" id="reserveCount">0</span>
           </div>
           <div class="piece-tray" id="reserveTray"></div>
           <p class="muted-text small" id="reserveHint"></p>
           <div class="opp-reserve-row">
-            <span class="kicker" id="oppReserveLabel">RAKIP YEDEK</span>
+            <span class="kicker" id="oppReserveLabel">RAKİP YEDEK</span>
             <span class="mono" id="oppReserveValue">0</span>
           </div>
         </div>
@@ -101,6 +143,7 @@
 
   <script src="i18n.js"></script>
   <script src="engine.js"></script>
+  <script src="p2p.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
