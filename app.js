@@ -24,6 +24,7 @@
   var boardFlipped = false;
   var showThreats = false;
   var activeDrawerTab = "log"; // "log" | "rules" | "stats"
+  var mobileDrawerOpen = false;
   var replayIndex = null;
   var statsRecordedForMatch = false;
   try {
@@ -225,6 +226,7 @@
     onOpen: function (role) {
       myOnlineColor = role;
       boardFlipped = role === E.BLACK;
+      mobileDrawerOpen = false;
       p2pStatusKey = "p2pConnected";
       onlineReady = { w: false, b: false };
       onlineCommits = { w: null, b: null };
@@ -247,6 +249,7 @@
     },
     onMessage: function (msg) {
       if (msg.type === "hello") {
+        mobileDrawerOpen = false;
         state = E.createMatch(msg.seed);
         state.phase = "setup_online";
         onlineReady = { w: false, b: false };
@@ -559,6 +562,9 @@
     el("flipBtn").textContent = i18n.t("flipBoard");
     el("threatBtn").textContent = showThreats ? i18n.t("threatOn") : i18n.t("threatOff");
     el("threatBtn").classList.toggle("active-toggle", showThreats);
+    el("drawerToggleBtn").textContent = i18n.t("drawerBtn");
+    el("drawerCloseBtn").textContent = i18n.t("closeDrawer");
+    el("secondaryDrawer").classList.toggle("open", mobileDrawerOpen);
     el("newMatchBtn").textContent = i18n.t("newMatch");
     el("modeAiBtn").textContent = i18n.t("modeVsAI");
     el("modeHotseatBtn").textContent = i18n.t("modeHotseat");
@@ -1433,6 +1439,7 @@
   el("modeAiBtn").addEventListener("click", function () {
     cancelAiTurn();
     playMode = "vs_ai";
+    mobileDrawerOpen = false;
     isDailyMatch = false;
     p2p.cleanup();
     p2pStatusKey = "p2pIdle";
@@ -1450,6 +1457,7 @@
   el("modeHotseatBtn").addEventListener("click", function () {
     cancelAiTurn();
     playMode = "hotseat";
+    mobileDrawerOpen = false;
     isDailyMatch = false;
     p2p.cleanup();
     p2pStatusKey = "p2pIdle";
@@ -1468,11 +1476,22 @@
     cancelAiTurn();
     playMode = "online";
     isDailyMatch = false;
+    mobileDrawerOpen = !p2p.isConnected();
     state = E.createMatch();
     lastMoveSquares = null;
     pendingChoice = null;
     pendingAnim = null;
     clearSelection();
+    render();
+  });
+
+  el("drawerToggleBtn").addEventListener("click", function () {
+    mobileDrawerOpen = !mobileDrawerOpen;
+    render();
+  });
+
+  el("drawerCloseBtn").addEventListener("click", function () {
+    mobileDrawerOpen = false;
     render();
   });
 
@@ -1854,6 +1873,7 @@
         global.history.replaceState(null, "", global.location.href.split("#")[0]);
       } catch (e) {}
       playMode = "online";
+      mobileDrawerOpen = true;
       startJoinRoom(roomCode);
       return;
     }

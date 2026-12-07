@@ -14,12 +14,12 @@
     <header class="topbar">
       <div class="brand">
         <div class="brand-logo-wrap">
-          <img src="icon.svg" class="brand-logo" alt="NeoChess logo" width="32" height="32" />
+          <img src="icon.svg" class="brand-logo" alt="NeoChess logo" width="28" height="28" />
           <span class="rec-dot" id="recDot" aria-hidden="true"></span>
         </div>
         <div>
           <h1 id="appTitle">NEOCHESS</h1>
-          <p class="kicker" id="appSubtitle">6x6 AYNA DESTE // GİZLİ DİZİLİM</p>
+          <p class="kicker brand-sub" id="appSubtitle">6x6 AYNA DESTE // GİZLİ DİZİLİM</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -31,6 +31,7 @@
         <button type="button" class="btn-ghost" id="dailyBtn">Günlük</button>
         <button type="button" class="btn-ghost" id="soundBtn">SES: AÇIK</button>
         <button type="button" class="btn-ghost" id="langBtn">EN</button>
+        <button type="button" class="btn-ghost mobile-only-btn" id="drawerToggleBtn">Panel</button>
         <button type="button" class="btn-secondary" id="newMatchBtn">Yeni Maç</button>
       </div>
     </header>
@@ -113,8 +114,8 @@
       </section>
 
       <aside class="side-column">
-        <div class="panel" id="deckPanel">
-          <div class="panel-header">
+        <div class="panel dock-panel" id="deckPanel">
+          <div class="panel-header dock-header">
             <span class="kicker" id="deckLabel">ORDUNU DİZ</span>
             <span class="mono count-tag" id="deckCount">8</span>
           </div>
@@ -123,123 +124,130 @@
             <div class="setup-actions">
               <button type="button" class="btn-ghost" id="autoFillBtn">Otomatik Diz</button>
               <button type="button" class="btn-ghost" id="clearSetupBtn">Temizle</button>
+              <button type="button" class="btn-primary lock-btn" id="confirmSetupBtn">Dizilimi Kilitle</button>
             </div>
-            <button type="button" class="btn-primary full-width" id="confirmSetupBtn">Dizilimi Kilitle</button>
           </div>
         </div>
 
-        <div class="panel hidden" id="reservePanel">
+        <div class="panel dock-panel hidden" id="reservePanel">
           <div class="panel-header">
             <span class="kicker" id="reserveLabel">YEDEK TAŞLAR</span>
             <span class="mono count-tag" id="reserveCount">0</span>
           </div>
           <div class="piece-tray" id="reserveTray"></div>
-          <p class="muted-text small" id="reserveHint"></p>
+          <p class="muted-text small dock-hint" id="reserveHint"></p>
           <div class="opp-reserve-row">
             <span class="kicker" id="oppReserveLabel">RAKİP YEDEK</span>
             <span class="mono" id="oppReserveValue">0</span>
           </div>
         </div>
 
-        <div class="panel online-panel hidden" id="onlinePanel">
-          <div class="panel-header">
-            <span class="kicker" id="onlineTitle">ONLINE P2P MAÇ</span>
-            <span class="mono count-tag" id="p2pStatusTag">Çevrimdışı</span>
-          </div>
-          <p class="muted-text small" id="onlineDesc"></p>
-
-          <div class="setup-actions" id="onlineRoleBtns">
-            <button type="button" class="btn-secondary" id="hostMatchBtn">Maç Kur (Beyaz)</button>
-            <button type="button" class="btn-secondary" id="joinMatchBtn">Maça Katıl (Siyah)</button>
+        <div class="secondary-drawer" id="secondaryDrawer">
+          <div class="mobile-drawer-bar">
+            <span class="kicker" id="drawerHeading">NEOCHESS // PANEL</span>
+            <button type="button" class="btn-ghost compact-btn" id="drawerCloseBtn">Kapat</button>
           </div>
 
-          <div class="hidden" id="roomHostBox">
-            <div class="room-code-display">
-              <span class="kicker" id="roomCodeLabel">Oda Kodu</span>
-              <strong class="mono room-code-big" id="roomCodeText">-----</strong>
+          <div class="panel online-panel hidden" id="onlinePanel">
+            <div class="panel-header">
+              <span class="kicker" id="onlineTitle">ONLINE P2P MAÇ</span>
+              <span class="mono count-tag" id="p2pStatusTag">Çevrimdışı</span>
             </div>
-            <p class="muted-text small" id="roomLinkLabel"></p>
-            <div class="token-row">
-              <input type="text" class="token-input mono" id="roomLinkOut" readonly />
-              <button type="button" class="btn-primary" id="copyRoomLinkBtn">Linki Kopyala</button>
-            </div>
-          </div>
+            <p class="muted-text small" id="onlineDesc"></p>
 
-          <div class="hidden" id="roomJoinBox">
-            <p class="muted-text small" id="joinRoomLabel"></p>
-            <div class="token-row">
-              <input type="text" class="token-input mono" id="roomCodeIn" maxlength="10" placeholder="K7M9P" />
-              <button type="button" class="btn-primary" id="joinRoomBtn">Odaya Katıl</button>
+            <div class="setup-actions" id="onlineRoleBtns">
+              <button type="button" class="btn-secondary" id="hostMatchBtn">Maç Kur (Beyaz)</button>
+              <button type="button" class="btn-secondary" id="joinMatchBtn">Maça Katıl (Siyah)</button>
             </div>
-          </div>
 
-          <details class="manual-fallback" id="manualFallbackBox">
-            <summary class="kicker" id="manualFallbackLabel">Manuel Kod Yedeği (röle engellenirse)</summary>
-            <div class="manual-fallback-inner">
-              <button type="button" class="btn-ghost full-width" id="manualHostBtn">Davet Kodu Üret</button>
-              <div class="hidden" id="hostBox">
-                <p class="muted-text small" id="inviteCodeLabel"></p>
-                <div class="token-row">
-                  <textarea class="token-box mono" id="hostInviteOut" readonly></textarea>
-                  <button type="button" class="btn-ghost" id="copyInviteBtn">Kopyala</button>
-                </div>
-                <p class="muted-text small" id="pasteReplyLabel"></p>
-                <textarea class="token-box mono" id="hostReplyIn"></textarea>
-                <button type="button" class="btn-primary full-width" id="connectReplyBtn">Bağlan</button>
+            <div class="hidden" id="roomHostBox">
+              <div class="room-code-display">
+                <span class="kicker" id="roomCodeLabel">Oda Kodu</span>
+                <strong class="mono room-code-big" id="roomCodeText">-----</strong>
               </div>
-              <div class="hidden" id="joinBox">
-                <p class="muted-text small" id="pasteInviteLabel"></p>
-                <textarea class="token-box mono" id="guestInviteIn"></textarea>
-                <button type="button" class="btn-primary full-width" id="acceptInviteBtn">Yanıt Kodu Üret</button>
-                <div class="hidden" id="guestReplyWrap">
-                  <p class="muted-text small" id="replyCodeLabel"></p>
+              <p class="muted-text small" id="roomLinkLabel"></p>
+              <div class="token-row">
+                <input type="text" class="token-input mono" id="roomLinkOut" readonly />
+                <button type="button" class="btn-primary" id="copyRoomLinkBtn">Linki Kopyala</button>
+              </div>
+            </div>
+
+            <div class="hidden" id="roomJoinBox">
+              <p class="muted-text small" id="joinRoomLabel"></p>
+              <div class="token-row">
+                <input type="text" class="token-input mono" id="roomCodeIn" maxlength="10" placeholder="K7M9P" />
+                <button type="button" class="btn-primary" id="joinRoomBtn">Odaya Katıl</button>
+              </div>
+            </div>
+
+            <details class="manual-fallback" id="manualFallbackBox">
+              <summary class="kicker" id="manualFallbackLabel">Manuel Kod Yedeği (röle engellenirse)</summary>
+              <div class="manual-fallback-inner">
+                <button type="button" class="btn-ghost full-width" id="manualHostBtn">Davet Kodu Üret</button>
+                <div class="hidden" id="hostBox">
+                  <p class="muted-text small" id="inviteCodeLabel"></p>
                   <div class="token-row">
-                    <textarea class="token-box mono" id="guestReplyOut" readonly></textarea>
-                    <button type="button" class="btn-ghost" id="copyReplyBtn">Kopyala</button>
+                    <textarea class="token-box mono" id="hostInviteOut" readonly></textarea>
+                    <button type="button" class="btn-ghost" id="copyInviteBtn">Kopyala</button>
+                  </div>
+                  <p class="muted-text small" id="pasteReplyLabel"></p>
+                  <textarea class="token-box mono" id="hostReplyIn"></textarea>
+                  <button type="button" class="btn-primary full-width" id="connectReplyBtn">Bağlan</button>
+                </div>
+                <div class="hidden" id="joinBox">
+                  <p class="muted-text small" id="pasteInviteLabel"></p>
+                  <textarea class="token-box mono" id="guestInviteIn"></textarea>
+                  <button type="button" class="btn-primary full-width" id="acceptInviteBtn">Yanıt Kodu Üret</button>
+                  <div class="hidden" id="guestReplyWrap">
+                    <p class="muted-text small" id="replyCodeLabel"></p>
+                    <div class="token-row">
+                      <textarea class="token-box mono" id="guestReplyOut" readonly></textarea>
+                      <button type="button" class="btn-ghost" id="copyReplyBtn">Kopyala</button>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </details>
-        </div>
-
-        <div class="panel drawer-panel">
-          <div class="drawer-tabs" role="tablist">
-            <button type="button" class="drawer-tab" id="tabLogBtn">Kayıt</button>
-            <button type="button" class="drawer-tab" id="tabRulesBtn">Kurallar</button>
-            <button type="button" class="drawer-tab" id="tabStatsBtn">Skor</button>
-            <span class="mono count-tag" id="moveCount">0</span>
+            </details>
           </div>
 
-          <div id="tabLogBody">
-            <div class="replay-bar">
-              <span class="kicker" id="logLabel">KAYIT</span>
-              <div class="replay-nav">
-                <button type="button" class="btn-ghost compact-btn hidden" id="replayPrevBtn">&lt;</button>
-                <button type="button" class="btn-ghost compact-btn hidden" id="replayNextBtn">&gt;</button>
-                <button type="button" class="btn-ghost compact-btn hidden" id="replayLiveBtn">Son</button>
+          <div class="panel drawer-panel">
+            <div class="drawer-tabs" role="tablist">
+              <button type="button" class="drawer-tab" id="tabLogBtn">Kayıt</button>
+              <button type="button" class="drawer-tab" id="tabRulesBtn">Kurallar</button>
+              <button type="button" class="drawer-tab" id="tabStatsBtn">Skor</button>
+              <span class="mono count-tag" id="moveCount">0</span>
+            </div>
+
+            <div id="tabLogBody">
+              <div class="replay-bar">
+                <span class="kicker" id="logLabel">KAYIT</span>
+                <div class="replay-nav">
+                  <button type="button" class="btn-ghost compact-btn hidden" id="replayPrevBtn">&lt;</button>
+                  <button type="button" class="btn-ghost compact-btn hidden" id="replayNextBtn">&gt;</button>
+                  <button type="button" class="btn-ghost compact-btn hidden" id="replayLiveBtn">Son</button>
+                </div>
               </div>
+              <ol class="move-log mono" id="moveLog"></ol>
             </div>
-            <ol class="move-log mono" id="moveLog"></ol>
-          </div>
 
-          <div id="tabRulesBody" class="hidden">
-            <div class="panel-header">
-              <span class="kicker" id="introTitle">NASIL OYNANIR</span>
+            <div id="tabRulesBody" class="hidden">
+              <div class="panel-header">
+                <span class="kicker" id="introTitle">NASIL OYNANIR</span>
+              </div>
+              <ul class="intro-list">
+                <li id="introRule1"></li>
+                <li id="introRule2"></li>
+                <li id="introRule3"></li>
+              </ul>
             </div>
-            <ul class="intro-list">
-              <li id="introRule1"></li>
-              <li id="introRule2"></li>
-              <li id="introRule3"></li>
-            </ul>
-          </div>
 
-          <div id="tabStatsBody" class="hidden">
-            <div class="panel-header">
-              <span class="kicker" id="statsTitle">YEREL İSTATİSTİK</span>
-              <button type="button" class="btn-ghost compact-btn" id="statsResetBtn">Sıfırla</button>
+            <div id="tabStatsBody" class="hidden">
+              <div class="panel-header">
+                <span class="kicker" id="statsTitle">YEREL İSTATİSTİK</span>
+                <button type="button" class="btn-ghost compact-btn" id="statsResetBtn">Sıfırla</button>
+              </div>
+              <div class="stats-grid mono" id="statsGrid"></div>
             </div>
-            <div class="stats-grid mono" id="statsGrid"></div>
           </div>
         </div>
       </aside>
