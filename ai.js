@@ -275,9 +275,123 @@
     return false;
   }
 
+  function buildCombinedSetupBoard(state) {
+    var board = E.cloneBoard(state.board);
+    for (var r = 0; r < E.ROWS; r++) {
+      for (var c = 0; c < E.COLS; c++) {
+        if (state.setupBoards.w[r][c]) {
+          board[r][c] = { color: E.WHITE, type: state.setupBoards.w[r][c].type };
+        }
+        if (state.setupBoards.b[r][c]) {
+          board[r][c] = { color: E.BLACK, type: state.setupBoards.b[r][c].type };
+        }
+      }
+    }
+    return board;
+  }
+
+  function chooseSetupStep(state, color, level) {
+    var pool = state.unplaced[color];
+    if (!pool || pool.length === 0) return { kind: "finish" };
+
+    var opp = color === E.WHITE ? E.BLACK : E.WHITE;
+    var backRow = color === E.WHITE ? 5 : 0;
+    var frontRow = color === E.WHITE ? 4 : 1;
+    var maxRes = E.getMaxReserve(state.mutation);
+    var kingPlaced = Boolean(E.findKing(state.setupBoards[color], color));
+
+    // Keep 1 non-Queen piece in reserve when allowed
+    if (kingPlaced && maxRes > 0 && pool.length === 1 && pool[0] !== "Q") {
+      return { kind: "finish" };
+    }
+
+    var combined = buildCombinedSetupBoard(state);
+    var emptySquares = [];
+    for (var r = 0; r < E.ROWS; r++) {
+      if (!E.isSetupRow(color, r)) continue;
+      for (var c = 0; c < E.COLS; c++) {
+        if (!state.setupBoards[color][r][c]) {
+          emptySquares.push({ r: r, c: c });
+        }
+      }
+    }
+    if (emptySquares.length === 0) return { kind: "finish" };
+
+    // Choose which piece to place next: Pawns early, then King, then minor/major pieces
+    var pieceIdx = -1;
+    var pawnIdx = pool.indexOf("P");
+    var kingIdx = pool.indexOf("K");
+    if (pawnIdx !== -1 && pool.length > 3) {
+      pieceIdx = pawnIdx;
+    } else if (kingIdx !== -1 && (pool.length <= 4 || Math.random() < 0.35)) {
+      pieceIdx = kingIdx;
+    } else {
+      var order = ["P", "N", "B", "R", "Q", "K"];
+      for (var oi = 0; oi < order.length; oi++) {
+        var found = pool.indexOf(order[oi]);
+        if (found !== -1) {
+          pieceIdx = found;
+          break;
+        }
+      }
+    }
+    if (pieceIdx === -1) pieceIdx = 0;
+    var pieceType = pool[pieceIdx];
+
+    var bestSq = emptySquares[0];
+    var bestScore = -Infinity;
+    var noise = level === "apprentice" ? 35 : level === "tactician" ? 8 : 3;
+
+    for (var s = 0; s < emptySquares.length; s++) {
+      var sq = emptySquares[s];
+      var score = 0;
+      var attacked = E.isSquareAttacked(combined, sq.r, sq.c, opp, state.mutation);
+      var defended = E.isSquareAttacked(combined, sq.r, sq.c, color, state.mutation);
+
+      if (pieceType === "K") {
+        if (sq.r === backRow) score += 30;
+        if (sq.c >= 1 && sq.c <= 4) score += 14;
+        if (attacked) score -= 120;
+        if (combined[frontRow][sq.c] && combined[frontRow][sq.c].color === color && combined[frontRow][sq.c].type === "P") {
+          score += 22;
+        }
+      } else if (pieceType === "P") {
+        if (sq.r === frontRow) score += 24;
+        if (sq.c === 2 || sq.c === 3) score += 8;
+        if (attacked && !defended) score -= 28;
+        // Shield friendly King on same file
+        if (combined[backRow][sq.c] && combined[backRow][sq.c].color === color && combined[backRow][sq.c].type === "K") {
+          score += 20;
+        }
+      } else {
+        if (pieceType === "Q" || pieceType === "R") {
+          if (sq.r === backRow) score += 12;
+        } else {
+          if (sq.r === frontRow) score += 10;
+        }
+        if (sq.c >= 1 && sq.c <= 4) score += 8;
+        if (attacked && !defended) score -= (E.PIECE_VALUES[pieceType] || 3) * 15;
+      }
+
+      score += (Math.random() - 0.5) * noise;
+      if (score > bestScore) {
+        bestScore = score;
+        bestSq = sq;
+      }
+    }
+
+    return {
+      kind: "place",
+      unplacedIndex: pieceIdx,
+      r: bestSq.r,
+      c: bestSq.c
+    };
+  }
+
   global.NeoChessAI = {
     chooseAction: chooseAction,
     setupBlindArmy: setupBlindArmy,
+    chooseSetupStep: chooseSetupStep,
     chooseSecretSwap: chooseSecretSwap
   };
 })(window);
