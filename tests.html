@@ -302,6 +302,25 @@
         return P.decryptSignalPayload(code, enc);
       }).then(function (dec) {
         assert(dec && dec.sdp === "test-sdp-123" && dec.type === "offer", "Signal payload encrypts and decrypts cleanly");
+
+        // 19. Secret 1-piece swap offers, King protection, and AI secret swap
+        var mSw = E.createMatch(505);
+        assert(mSw.swapOffers.w.length === 3 && mSw.swapOffers.b.length === 3, "Each player gets 3 secret swap offers");
+        var kIdxSw = mSw.unplaced.w.indexOf("K");
+        assert(!E.applyDeckSwap(mSw, "w", kIdxSw, mSw.swapOffers.w[0]), "Secret swap refuses trading King");
+        var nonKIdx = mSw.unplaced.w.findIndex(function (x) { return x !== "K"; });
+        var offer0 = mSw.swapOffers.w[0];
+        assert(E.applyDeckSwap(mSw, "w", nonKIdx, offer0) && mSw.swaps.w && mSw.swaps.w.inType === offer0, "Secret swap replaces chosen non-King piece");
+        assert(!E.applyDeckSwap(mSw, "w", nonKIdx, mSw.swapOffers.w[1]), "Only 1 secret swap allowed per match");
+
+        var hSw1 = P.hashSetupCommitment("w", [{ r: 5, c: 0, type: "K" }], [offer0], "salt1", mSw.swaps.w);
+        var hSw2 = P.hashSetupCommitment("w", [{ r: 5, c: 0, type: "K" }], [offer0], "salt1", null);
+        assert(hSw1 !== hSw2, "Commit-Reveal hash binds secret swap into cryptographic commitment");
+
+        var mAiSw = E.createMatch(506);
+        AI.chooseSecretSwap(mAiSw, "b");
+        assert(mAiSw.unplaced.b.length === 8 && mAiSw.unplaced.b.indexOf("K") !== -1, "AI secret swap preserves 8-piece deck with King");
+
         document.getElementById("results").textContent =
           "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");
       });

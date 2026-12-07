@@ -88,6 +88,39 @@
               </div>
             </div>
           </div>
+
+          <div class="overlay hidden" id="revealOverlay">
+            <div class="overlay-card reveal-card">
+              <p class="kicker mono" id="revealTitle">AYNA DESTE AÇILIMI</p>
+              <div class="reveal-deck-grid" id="revealDeckGrid"></div>
+              <div class="reveal-mutation-box hidden" id="revealMutationBox">
+                <span class="mutation-pill mono" id="revealMutationLabel">MAÇ MUTASYONU</span>
+                <p class="reveal-mutation-text" id="revealMutationText"></p>
+              </div>
+              <button type="button" class="btn-primary full-width" id="revealContinueBtn">Gizli Takasa Geç</button>
+            </div>
+          </div>
+
+          <div class="overlay hidden" id="swapOverlay">
+            <div class="overlay-card swap-card">
+              <div class="panel-header">
+                <span class="kicker mono" id="swapTitle">GİZLİ 1 TAŞ TAKASI</span>
+                <span class="mono swap-timer-badge" id="swapTimerBadge">15 sn</span>
+              </div>
+              <div class="swap-timer-track">
+                <div class="swap-timer-fill" id="swapTimerFill"></div>
+              </div>
+              <p class="muted-text small" id="swapSubtitle"></p>
+              <span class="kicker" id="swapYourDeckLabel">DESTEN (1 TAŞ SEÇ)</span>
+              <div class="swap-tray" id="swapDeckTray"></div>
+              <span class="kicker" id="swapOffersLabel">SANA ÖZEL 3 GİZLİ TEKLİF</span>
+              <div class="swap-tray swap-offers-tray" id="swapOffersTray"></div>
+              <div class="setup-actions">
+                <button type="button" class="btn-ghost" id="swapSkipBtn">Değiştirmeden Geç</button>
+                <button type="button" class="btn-primary" id="swapConfirmBtn" disabled>Takası Onayla</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="player-strip player-strip-bottom" id="bottomStrip">

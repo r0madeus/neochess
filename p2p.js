@@ -151,7 +151,7 @@
     return code;
   }
 
-  function canonicalSetupString(color, placements, reserve, salt) {
+  function canonicalSetupString(color, placements, reserve, salt, swapOpt) {
     var sortedPlacements = placements.slice().sort(function (a, b) {
       return a.r !== b.r ? a.r - b.r : a.c - b.c;
     });
@@ -160,12 +160,13 @@
       color: color,
       placements: sortedPlacements,
       reserve: sortedReserve,
+      swap: swapOpt || null,
       salt: salt
     });
   }
 
-  function hashSetupCommitment(color, placements, reserve, salt) {
-    return sha256HexSync(canonicalSetupString(color, placements, reserve, salt));
+  function hashSetupCommitment(color, placements, reserve, salt, swapOpt) {
+    return sha256HexSync(canonicalSetupString(color, placements, reserve, salt, swapOpt));
   }
 
   // Encrypt/Decrypt signaling SDP payloads using room code (AES-GCM when crypto.subtle exists)

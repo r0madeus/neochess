@@ -226,8 +226,41 @@
     }
   }
 
+  function chooseSecretSwap(state, color) {
+    var pool = state.unplaced[color];
+    var offers = state.swapOffers ? state.swapOffers[color] : [];
+    if (!pool || !offers || offers.length === 0) return false;
+
+    var bestOffer = offers[0];
+    var bestOfferVal = -1;
+    for (var i = 0; i < offers.length; i++) {
+      var v = E.PIECE_VALUES[offers[i]] || 0;
+      if (v > bestOfferVal) {
+        bestOfferVal = v;
+        bestOffer = offers[i];
+      }
+    }
+
+    var worstIdx = -1;
+    var worstVal = 999;
+    for (var j = 0; j < pool.length; j++) {
+      if (pool[j] === "K") continue;
+      var pv = E.PIECE_VALUES[pool[j]] || 0;
+      if (pv < worstVal) {
+        worstVal = pv;
+        worstIdx = j;
+      }
+    }
+
+    if (worstIdx !== -1 && bestOfferVal > worstVal) {
+      return E.applyDeckSwap(state, color, worstIdx, bestOffer);
+    }
+    return false;
+  }
+
   global.NeoChessAI = {
     chooseAction: chooseAction,
-    setupBlindArmy: setupBlindArmy
+    setupBlindArmy: setupBlindArmy,
+    chooseSecretSwap: chooseSecretSwap
   };
 })(window);

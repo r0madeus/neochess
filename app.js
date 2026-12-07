@@ -27,6 +27,12 @@
   var mobileDrawerOpen = false;
   var replayIndex = null;
   var statsRecordedForMatch = false;
+  var introStage = null; // "reveal" | "swap" | null
+  var revealTimers = [];
+  var swapTimer = null;
+  var swapTimeLeft = 15;
+  var swapSelDeckIdx = null;
+  var swapSelOfferIdx = null;
   try {
     if (!global.localStorage.getItem("neochess_intro_seen")) {
       activeDrawerTab = "rules";
@@ -184,9 +190,9 @@
     render();
   }
 
-  function verifyOpponentReveal(color, placements, reserve, salt) {
+  function verifyOpponentReveal(color, placements, reserve, salt, swapOpt) {
     if (!onlineCommits[color]) return false;
-    var expectedHash = global.NeoChessP2P.hashSetupCommitment(color, placements, reserve, salt);
+    var expectedHash = global.NeoChessP2P.hashSetupCommitment(color, placements, reserve, salt, swapOpt);
     if (expectedHash !== onlineCommits[color]) return false;
     if (!Array.isArray(reserve) || reserve.length > E.getMaxReserve(state.mutation)) return false;
     if (reserve.indexOf("K") !== -1) return false;
@@ -205,7 +211,17 @@
     }
     if (!hasKing) return false;
 
-    var expectedDeck = state.deck.slice().sort();
+    var expectedDeck = state.deck.slice();
+    if (swapOpt) {
+      if (swapOpt.outType === "K") return false;
+      var validOffers = E.generateSwapOffers(state.seed, color);
+      if (validOffers.indexOf(swapOpt.inType) === -1) return false;
+      var outIdx = expectedDeck.indexOf(swapOpt.outType);
+      if (outIdx === -1) return false;
+      expectedDeck[outIdx] = swapOpt.inType;
+    }
+
+    expectedDeck.sort();
     var actualDeck = combined.slice().sort();
     return JSON.stringify(expectedDeck) === JSON.stringify(actualDeck);
   }
@@ -217,9 +233,109 @@
       color: pendingMyReveal.color,
       placements: pendingMyReveal.placements,
       reserve: pendingMyReveal.reserve,
+      swap: pendingMyReveal.swap || null,
       salt: pendingMyReveal.salt
     });
     pendingMyReveal = null;
+  }
+
+  function cancelIntroTimers() {
+    while (revealTimers.length > 0) {
+      clearTimeout(revealTimers.pop());
+    }
+    if (swapTimer) {
+      clearInterval(swapTimer);
+      swapTimer = null;
+    }
+  }
+
+  function getActiveSwapColor() {
+    if (playMode === "online") return myOnlineColor;
+    if (playMode === "hotseat") return state.phase === "setup_b" ? E.BLACK : E.WHITE;
+    return E.WHITE;
+  }
+
+  function finishSecretSwap(applyChosen) {
+    cancelIntroTimers();
+    var color = getActiveSwapColor();
+    if (applyChosen && swapSelDeckIdx !== null && swapSelOfferIdx !== null && color) {
+      var offers = state.swapOffers[color] || [];
+      if (E.applyDeckSwap(state, color, swapSelDeckIdx, offers[swapSelOfferIdx])) {
+        playSfx("merge");
+      }
+    }
+    introStage = null;
+    swapSelDeckIdx = null;
+    swapSelOfferIdx = null;
+    selectedSetupIndex = 0;
+    render();
+  }
+
+  function enterSecretSwap() {
+    cancelIntroTimers();
+    introStage = "swap";
+    swapTimeLeft = 15;
+    swapSelDeckIdx = null;
+    swapSelOfferIdx = null;
+    render();
+
+    swapTimer = setInterval(function () {
+      swapTimeLeft = Math.max(0, swapTimeLeft - 0.25);
+      var badge = el("swapTimerBadge");
+      var fill = el("swapTimerFill");
+      if (badge && fill) {
+        var secs = Math.ceil(swapTimeLeft);
+        badge.textContent = i18n.t("swapTimeUnit", { n: secs });
+        fill.style.width = String((swapTimeLeft / 15) * 100) + "%";
+        badge.classList.toggle("urgent", secs <= 4);
+        fill.classList.toggle("urgent", secs <= 4);
+      }
+      if (swapTimeLeft <= 0) {
+        finishSecretSwap(false);
+      }
+    }, 250);
+  }
+
+  function startPackReveal() {
+    cancelIntroTimers();
+    introStage = "reveal";
+    swapSelDeckIdx = null;
+    swapSelOfferIdx = null;
+    render();
+
+    var grid = el("revealDeckGrid");
+    var mutBox = el("revealMutationBox");
+    grid.innerHTML = "";
+    mutBox.classList.add("hidden");
+
+    state.deck.forEach(function (type, idx) {
+      var slot = document.createElement("div");
+      slot.className = "reveal-slot" + (type === "Q" || type === "R" ? " rare-card" : "");
+      slot.innerHTML = createCardHtml(type, E.WHITE);
+      grid.appendChild(slot);
+
+      var t = setTimeout(function () {
+        slot.classList.add("shown");
+        try {
+          if (soundEnabled) {
+            if (!audioCtx) {
+              var Ctx = global.AudioContext || global.webkitAudioContext;
+              if (Ctx) audioCtx = new Ctx();
+            }
+            if (audioCtx) playTone(audioCtx, 280 + idx * 36, 310 + idx * 36, 0.06, "triangle", 0.06, 0);
+          }
+        } catch (e) {}
+      }, 60 + idx * 90);
+      revealTimers.push(t);
+    });
+
+    var mutTimer = setTimeout(function () {
+      el("revealMutationLabel").textContent = i18n.t("packRevealMutation");
+      el("revealMutationText").textContent = getMutationText();
+      mutBox.classList.remove("hidden");
+      playSfx("merge");
+    }, 60 + state.deck.length * 90 + 120);
+    revealTimers.push(mutTimer);
   }
 
   var p2p = global.NeoChessP2P.createP2PSession({
@@ -240,7 +356,7 @@
         p2p.send({ type: "hello", seed: state.seed });
         selectedSetupIndex = 0;
         lastMoveSquares = null;
-        render();
+        startPackReveal();
       }
     },
     onClose: function () {
@@ -258,14 +374,14 @@
         onlineWaiting = false;
         selectedSetupIndex = 0;
         lastMoveSquares = null;
-        render();
+        startPackReveal();
       } else if (msg.type === "setup_commit") {
         onlineCommits[msg.color] = msg.hash;
         trySendMyReveal();
         render();
       } else if (msg.type === "setup_reveal") {
         var opp = msg.color;
-        if (!verifyOpponentReveal(opp, msg.placements, msg.reserve, msg.salt)) {
+        if (!verifyOpponentReveal(opp, msg.placements, msg.reserve, msg.salt, msg.swap)) {
           errorKey = "p2pTamperError";
           render();
           return;
@@ -317,7 +433,7 @@
         selectedSetupIndex = 0;
         lastMoveSquares = null;
         clearSelection();
-        render();
+        startPackReveal();
       }
     }
   });
@@ -642,6 +758,7 @@
   }
 
   function canInteractBoard() {
+    if (introStage) return false;
     if (playMode === "vs_ai") {
       if (state.phase === "setup_w") return true;
       if (state.phase === "play") return state.turn === E.WHITE;
@@ -1248,6 +1365,65 @@
     } else {
       overOverlay.classList.add("hidden");
     }
+
+    var revealOverlay = el("revealOverlay");
+    if (introStage === "reveal") {
+      el("revealTitle").textContent = i18n.t("packRevealTitle");
+      el("revealContinueBtn").textContent = i18n.t("packRevealContinue");
+      revealOverlay.classList.remove("hidden");
+    } else {
+      revealOverlay.classList.add("hidden");
+    }
+
+    var swapOverlay = el("swapOverlay");
+    if (introStage === "swap") {
+      var swapColor = getActiveSwapColor();
+      el("swapTitle").textContent = i18n.t("swapTitle");
+      el("swapSubtitle").textContent = i18n.t("swapSubtitle");
+      el("swapYourDeckLabel").textContent = i18n.t("swapYourDeck");
+      el("swapOffersLabel").textContent = i18n.t("swapOffersLabel");
+      el("swapSkipBtn").textContent = i18n.t("swapSkipBtn");
+      el("swapConfirmBtn").textContent = i18n.t("swapConfirmBtn");
+      el("swapTimerBadge").textContent = i18n.t("swapTimeUnit", { n: Math.ceil(swapTimeLeft) });
+      el("swapTimerFill").style.width = String((swapTimeLeft / 15) * 100) + "%";
+
+      var deckTrayEl = el("swapDeckTray");
+      deckTrayEl.innerHTML = "";
+      (state.unplaced[swapColor] || []).forEach(function (type, idx) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        var isKing = type === "K";
+        btn.className = "tray-piece" + (isKing ? " locked-king" : "") + (swapSelDeckIdx === idx ? " selected" : "");
+        btn.innerHTML = createCardHtml(type, swapColor);
+        btn.disabled = isKing;
+        if (!isKing) {
+          btn.addEventListener("click", function () {
+            swapSelDeckIdx = swapSelDeckIdx === idx ? null : idx;
+            renderOverlays();
+          });
+        }
+        deckTrayEl.appendChild(btn);
+      });
+
+      var offersTrayEl = el("swapOffersTray");
+      offersTrayEl.innerHTML = "";
+      (state.swapOffers[swapColor] || []).forEach(function (type, idx) {
+        var oBtn = document.createElement("button");
+        oBtn.type = "button";
+        oBtn.className = "tray-piece" + (swapSelOfferIdx === idx ? " selected" : "");
+        oBtn.innerHTML = createCardHtml(type, swapColor);
+        oBtn.addEventListener("click", function () {
+          swapSelOfferIdx = swapSelOfferIdx === idx ? null : idx;
+          renderOverlays();
+        });
+        offersTrayEl.appendChild(oBtn);
+      });
+
+      el("swapConfirmBtn").disabled = swapSelDeckIdx === null || swapSelOfferIdx === null;
+      swapOverlay.classList.remove("hidden");
+    } else {
+      swapOverlay.classList.add("hidden");
+    }
   }
 
   function render() {
@@ -1438,6 +1614,7 @@
   // Controls
   el("modeAiBtn").addEventListener("click", function () {
     cancelAiTurn();
+    cancelIntroTimers();
     playMode = "vs_ai";
     mobileDrawerOpen = false;
     isDailyMatch = false;
@@ -1451,11 +1628,12 @@
     pendingAnim = null;
     clearSelection();
     selectedSetupIndex = 0;
-    render();
+    startPackReveal();
   });
 
   el("modeHotseatBtn").addEventListener("click", function () {
     cancelAiTurn();
+    cancelIntroTimers();
     playMode = "hotseat";
     mobileDrawerOpen = false;
     isDailyMatch = false;
@@ -1469,11 +1647,13 @@
     pendingAnim = null;
     clearSelection();
     selectedSetupIndex = 0;
-    render();
+    startPackReveal();
   });
 
   el("modeOnlineBtn").addEventListener("click", function () {
     cancelAiTurn();
+    cancelIntroTimers();
+    introStage = null;
     playMode = "online";
     isDailyMatch = false;
     mobileDrawerOpen = !p2p.isConnected();
@@ -1497,6 +1677,7 @@
 
   el("dailyBtn").addEventListener("click", function () {
     cancelAiTurn();
+    cancelIntroTimers();
     if (playMode === "online") {
       p2p.cleanup();
       p2pStatusKey = "p2pIdle";
@@ -1513,7 +1694,7 @@
     pendingAnim = null;
     clearSelection();
     selectedSetupIndex = 0;
-    render();
+    startPackReveal();
   });
 
   function startJoinRoom(code) {
@@ -1632,6 +1813,7 @@
 
   el("newMatchBtn").addEventListener("click", function () {
     cancelAiTurn();
+    cancelIntroTimers();
     isDailyMatch = false;
     replayIndex = null;
     statsRecordedForMatch = false;
@@ -1651,8 +1833,25 @@
     pendingAnim = null;
     clearSelection();
     selectedSetupIndex = 0;
-    render();
+    if (playMode === "online" && !p2p.isConnected()) {
+      introStage = null;
+      render();
+    } else {
+      startPackReveal();
+    }
     triggerMutationFlash();
+  });
+
+  el("revealContinueBtn").addEventListener("click", function () {
+    enterSecretSwap();
+  });
+
+  el("swapSkipBtn").addEventListener("click", function () {
+    finishSecretSwap(false);
+  });
+
+  el("swapConfirmBtn").addEventListener("click", function () {
+    finishSecretSwap(true);
   });
 
   el("soundBtn").addEventListener("click", function () {
@@ -1711,6 +1910,7 @@
 
   function startRematch(keepSameSeed) {
     cancelAiTurn();
+    cancelIntroTimers();
     replayIndex = null;
     statsRecordedForMatch = false;
     if (!keepSameSeed) isDailyMatch = false;
@@ -1731,7 +1931,7 @@
     pendingAnim = null;
     clearSelection();
     selectedSetupIndex = 0;
-    render();
+    startPackReveal();
     triggerMutationFlash();
   }
 
@@ -1792,17 +1992,20 @@
       onlineWaiting = true;
 
       var salt = global.NeoChessP2P.generateSalt();
+      var mySwap = state.swaps ? state.swaps[color] : null;
       var hash = global.NeoChessP2P.hashSetupCommitment(
         color,
         placements,
         state.reserves[color],
-        salt
+        salt,
+        mySwap
       );
       onlineCommits[color] = hash;
       pendingMyReveal = {
         color: color,
         placements: placements,
         reserve: state.reserves[color].slice(),
+        swap: mySwap,
         salt: salt
       };
 
@@ -1829,6 +2032,7 @@
         return;
       }
       E.confirmSetup(state, E.WHITE);
+      AI.chooseSecretSwap(state, E.BLACK);
       AI.setupBlindArmy(state, E.BLACK);
       E.confirmSetup(state, E.BLACK);
       activeDrawerTab = "log";
@@ -1852,7 +2056,7 @@
     if (state.phase === "privacy") {
       state.phase = "setup_b";
       selectedSetupIndex = 0;
-      render();
+      enterSecretSwap();
     }
   });
 
@@ -1901,6 +2105,6 @@
       });
       return;
     }
-    render();
+    startPackReveal();
   })();
 })(window);

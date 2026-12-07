@@ -162,6 +162,26 @@
     };
   }
 
+  function generateSwapOffers(seed, color) {
+    var saltNum = color === WHITE ? 0xa11ce55 : 0xb0b7733;
+    var rng = mulberry32((seed ^ saltNum) >>> 0);
+    var offers = [];
+    var hasQueen = false;
+    var pool = ["Q", "R", "R", "B", "B", "N", "N", "N", "P", "P"];
+    var safety = 0;
+    while (offers.length < 3 && safety < 50) {
+      safety++;
+      var pick = pool[Math.floor(rng() * pool.length)];
+      if (pick === "Q") {
+        if (hasQueen || rng() > 0.45) continue;
+        hasQueen = true;
+      }
+      if (offers.indexOf(pick) !== -1 && safety < 25) continue;
+      offers.push(pick);
+    }
+    return offers;
+  }
+
   function findKing(board, color) {
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
@@ -536,6 +556,14 @@
       bountyTarget: generated.bountyTarget,
       bountyClaimed: false,
       royalSwapUsed: { w: false, b: false },
+      swapOffers: {
+        w: generateSwapOffers(generated.seed, WHITE),
+        b: generateSwapOffers(generated.seed, BLACK)
+      },
+      swaps: {
+        w: null,
+        b: null
+      },
       phase: "setup_w",
       turn: WHITE,
       board: createEmptyBoard(),
@@ -561,6 +589,23 @@
       endReason: null,
       history: []
     };
+  }
+
+  function applyDeckSwap(state, color, unplacedIndex, offerType) {
+    if (state.swaps && state.swaps[color]) return false;
+    var pool = state.unplaced[color];
+    if (unplacedIndex < 0 || unplacedIndex >= pool.length) return false;
+    var outType = pool[unplacedIndex];
+    if (outType === "K") return false;
+    var allowed = state.swapOffers ? state.swapOffers[color] : [];
+    if (allowed.indexOf(offerType) === -1) return false;
+    pool[unplacedIndex] = offerType;
+    var order = { K: 0, Q: 1, R: 2, B: 3, N: 4, P: 5 };
+    pool.sort(function (a, b) {
+      return order[a] - order[b];
+    });
+    state.swaps[color] = { outType: outType, inType: offerType };
+    return true;
   }
 
   function placeSetupPiece(state, color, unplacedIndex, r, c) {
@@ -889,6 +934,8 @@
     getCheckers: getCheckers,
     getMaterialBalance: getMaterialBalance,
     createMatch: createMatch,
+    generateSwapOffers: generateSwapOffers,
+    applyDeckSwap: applyDeckSwap,
     getDailySeed: getDailySeed,
     getDailyDateKey: getDailyDateKey,
     swapSetupPieces: swapSetupPieces,
