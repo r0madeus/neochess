@@ -78,25 +78,43 @@
     } catch (e) {}
   }
 
-  // Bold, classic Staunton-inspired vector silhouettes
+  // Crisp, proportional Staunton-inspired vector silhouettes (32x32 viewBox)
   var PIECE_SHAPES = {
-    K: '<path d="M12 2.5v3M10.5 4h3"/><path d="M8 17.5h8l1.2-6.2-3.1-2.2L12 10.6 9.9 9.1 6.8 11.3 8 17.5z"/><rect x="6.5" y="18.2" width="11" height="2.3" rx="0.6"/>',
-    Q: '<circle cx="5" cy="7" r="1.2"/><circle cx="8.5" cy="5.2" r="1.2"/><circle cx="12" cy="4.2" r="1.3"/><circle cx="15.5" cy="5.2" r="1.2"/><circle cx="19" cy="7" r="1.2"/><path d="M6.2 17.5h11.6l1.3-8.7-3.4 2.8L12 6.8l-3.7 4.8-3.4-2.8 1.3 8.7z"/><rect x="6" y="18.2" width="12" height="2.3" rx="0.6"/>',
-    R: '<path d="M7 4h2.2v2h1.7V4h2.2v2h1.7V4H17v3.5l-1.3 1.3v8.7H8.3V8.8L7 7.5V4z"/><rect x="6.5" y="18.2" width="11" height="2.3" rx="0.6"/>',
-    B: '<circle cx="12" cy="4.2" r="1.4"/><path d="M12 6c-2.8 1.8-4 4.4-3.2 7.5l-.8 4h8l-.8-4C16 10.4 14.8 7.8 12 6z"/><path d="M10.3 10.5l3.4 3.2"/><rect x="6.5" y="18.2" width="11" height="2.3" rx="0.6"/>',
-    N: '<path d="M8 17.5h8.8v-2.2c0-3.2-1.8-5.4-3.7-7.1l1.7-1.9L12.6 4 8.2 5.6 5.6 9.4l1.9 1.7 2.4-1c0 2.1-2.1 4.1-1.9 7.4z"/><rect x="6.5" y="18.2" width="11" height="2.3" rx="0.6"/>',
-    P: '<circle cx="12" cy="7" r="2.8"/><path d="M9.6 10.2h4.8l1.6 7.3H8l1.6-7.3z"/><rect x="6.8" y="18.2" width="10.4" height="2.3" rx="0.6"/>'
+    K:
+      '<path d="M16 3v4.5M13.8 5.2h4.4"/>' +
+      '<path d="M11 10.5c-2.8 0-4.8 1.9-4.8 4.4 0 1.8 1.1 3.3 2.7 4.2l1.1 3.9h12l1.1-3.9c1.6-.9 2.7-2.4 2.7-4.2 0-2.5-2-4.4-4.8-4.4-1.7 0-3.2.8-5 2.4-1.8-1.6-3.3-2.4-5-2.4z"/>' +
+      '<path d="M9.5 23h13M8.5 26.5h15v2.2h-15z"/>',
+    Q:
+      '<circle cx="6.2" cy="8.5" r="1.5"/><circle cx="11" cy="6.2" r="1.5"/><circle cx="16" cy="5.2" r="1.6"/><circle cx="21" cy="6.2" r="1.5"/><circle cx="25.8" cy="8.5" r="1.5"/>' +
+      '<path d="M7.2 10.2l3.2 9.8h11.2l3.2-9.8-4.3 4.6L16 8.2l-4.5 6.6-4.3-4.6z"/>' +
+      '<path d="M9.5 23h13M8.5 26.5h15v2.2h-15z"/>',
+    R:
+      '<path d="M8.5 6h3v2.6h2.7V6h3.6v2.6h2.7V6h3v4.5l-2 1.8v9.2l1.5 1.5H9l1.5-1.5v-9.2l-2-1.8V6z"/>' +
+      '<path d="M10.5 12.3h11M8.5 26.5h15v2.2h-15z"/>',
+    B:
+      '<circle cx="16" cy="5.5" r="1.7"/>' +
+      '<path d="M16 7.8c-3.8 2.3-5.6 5.6-4.6 9.6l-.9 4.1h11l-.9-4.1c1-4-0.8-7.3-4.6-9.6z"/>' +
+      '<path d="M13.6 13.5l4.8 4.4M18.4 13.5l-4.8 4.4" fill="none"/>' +
+      '<path d="M9.5 23h13M8.5 26.5h15v2.2h-15z"/>',
+    N:
+      '<path d="M10.5 23h12.5v-2.8c0-4.2-2.2-7.4-4.7-9.8l2-2.2-2.9-2.8-5.4 1.8-4.6 5.2 2.4 2.4 3.5-1.4c.2 2.5-2.8 5.2-2.8 9.6z"/>' +
+      '<circle cx="13.2" cy="10.2" r="0.9"/>' +
+      '<path d="M8.5 26.5h15v2.2h-15z"/>',
+    P:
+      '<circle cx="16" cy="9.5" r="3.6"/>' +
+      '<path d="M13 13.6h6l2.4 9.4H10.6L13 13.6z"/>' +
+      '<path d="M9 26.5h14v2.2H9z"/>'
   };
 
   function createPieceSvg(type, color) {
-    var fill = color === E.WHITE ? "#FAFAFA" : "#18181F";
-    var stroke = color === E.WHITE ? "#09090B" : "#D4D4DC";
+    var fill = color === E.WHITE ? "#FAFAFA" : "#181820";
+    var stroke = color === E.WHITE ? "#09090B" : "#E4E4EA";
     return (
-      '<svg class="piece-svg" viewBox="0 0 24 24" fill="' +
+      '<svg class="piece-svg" viewBox="0 0 32 32" fill="' +
       fill +
       '" stroke="' +
       stroke +
-      '" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       PIECE_SHAPES[type] +
       "</svg>"
     );
@@ -406,6 +424,9 @@
 
         if (setupColor && E.isSetupRow(setupColor, r)) {
           sq.classList.add("setup-zone");
+          if (selectedSetupIndex !== null && !state.setupBoards[setupColor][r][c]) {
+            sq.classList.add("setup-target");
+          }
         }
 
         if (

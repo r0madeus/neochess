@@ -340,41 +340,64 @@ button:focus-visible {
 }
 
 .square.selected {
-  border-color: var(--ink-primary);
-  background: #32323F;
+  border: 2px solid var(--ink-primary);
+  background: #363646;
 }
 
 .square.in-check {
   background: #48181D;
-  border-color: var(--signal-rec);
+  border: 2px solid var(--signal-rec);
 }
 
 .square.legal-target::after {
   content: "";
   position: absolute;
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border-radius: 9999px;
-  background: rgba(250, 250, 250, 0.42);
+  background: rgba(250, 250, 250, 0.72);
+  border: 2px solid rgba(9, 9, 11, 0.6);
   pointer-events: none;
+  z-index: 3;
+}
+
+.square.legal-capture {
+  background-color: rgba(229, 72, 77, 0.16) !important;
 }
 
 .square.legal-capture::after {
   content: "";
   position: absolute;
-  inset: 4px;
+  inset: 3px;
   border-radius: var(--r-xs);
   border: 2px solid var(--signal-rec);
   pointer-events: none;
+  z-index: 3;
+}
+
+.square.legal-special {
+  background-color: rgba(74, 222, 128, 0.14) !important;
 }
 
 .square.legal-special::after {
   content: "";
   position: absolute;
-  inset: 4px;
+  inset: 3px;
   border-radius: var(--r-xs);
   border: 2px dashed var(--status-ok);
   pointer-events: none;
+  z-index: 3;
+}
+
+.square.setup-target::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: rgba(250, 250, 250, 0.35);
+  pointer-events: none;
+  z-index: 2;
 }
 
 @keyframes recPulse {
