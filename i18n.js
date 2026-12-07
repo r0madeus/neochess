@@ -273,7 +273,7 @@
         var text = dict[key] || TRANSLATIONS.en[key] || key;
         if (params) {
           Object.keys(params).forEach(function (k) {
-            text = text.replace("{" + k + "}", String(params[k]));
+            text = text.split("{" + k + "}").join(String(params[k]));
           });
         }
         return text;
