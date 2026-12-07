@@ -17,19 +17,23 @@
     [0, 1, 2, 2, 1, 0]
   ];
 
-  function evaluateState(board, reserves, aiColor, mutation) {
+  function evaluateState(board, reserves, aiColor, mutation, level) {
     var oppColor = aiColor === E.WHITE ? E.BLACK : E.WHITE;
     var score = 0;
+    var posWeight = level === "grandmaster" ? 4.5 : 3;
 
     for (var r = 0; r < E.ROWS; r++) {
       for (var c = 0; c < E.COLS; c++) {
         var p = board[r][c];
         if (!p) continue;
         var val = (E.PIECE_VALUES[p.type] || 0) * 100;
-        var pos = p.type === "K" ? 0 : CENTER_BONUS[r][c] * 3;
+        var pos = p.type === "K" ? 0 : CENTER_BONUS[r][c] * posWeight;
         if (p.type === "P") {
           var adv = p.color === E.WHITE ? (E.ROWS - 1 - r) : r;
-          pos += adv * 8;
+          pos += adv * (level === "grandmaster" ? 11 : 8);
+          if (level === "grandmaster" && c + 1 < E.COLS && board[r][c + 1] && board[r][c + 1].type === "P" && board[r][c + 1].color === p.color) {
+            pos += 14;
+          }
         }
         if (p.color === aiColor) score += val + pos;
         else score -= val + pos;
@@ -44,8 +48,8 @@
       score -= (E.PIECE_VALUES[reserves[oppColor][j]] || 0) * 82;
     }
 
-    if (E.isInCheck(board, oppColor, mutation)) score += 35;
-    if (E.isInCheck(board, aiColor, mutation)) score -= 35;
+    if (E.isInCheck(board, oppColor, mutation)) score += (level === "grandmaster" ? 48 : 35);
+    if (E.isInCheck(board, aiColor, mutation)) score -= (level === "grandmaster" ? 48 : 35);
 
     if (mutation === "KING_HILL") {
       var myK = E.findKing(board, aiColor);
@@ -113,7 +117,7 @@
     return { board: nextBoard, reserves: nextRes };
   }
 
-  function alphabeta(board, reserves, depth, alpha, beta, maximizing, aiColor, stateOpt) {
+  function alphabeta(board, reserves, depth, alpha, beta, maximizing, aiColor, stateOpt, level) {
     var turnColor = maximizing ? aiColor : (aiColor === E.WHITE ? E.BLACK : E.WHITE);
     var actions = listActions(board, reserves, turnColor, stateOpt);
 
@@ -125,14 +129,14 @@
     }
 
     if (depth === 0) {
-      return evaluateState(board, reserves, aiColor, stateOpt ? stateOpt.mutation : null);
+      return evaluateState(board, reserves, aiColor, stateOpt ? stateOpt.mutation : null, level);
     }
 
     if (maximizing) {
       var bestMax = -Infinity;
       for (var i = 0; i < actions.length; i++) {
         var sim = simulateAction(board, reserves, turnColor, actions[i]);
-        var val = alphabeta(sim.board, sim.reserves, depth - 1, alpha, beta, false, aiColor, stateOpt);
+        var val = alphabeta(sim.board, sim.reserves, depth - 1, alpha, beta, false, aiColor, stateOpt, level);
         if (val > bestMax) bestMax = val;
         if (val > alpha) alpha = val;
         if (beta <= alpha) break;
@@ -142,7 +146,7 @@
       var bestMin = Infinity;
       for (var j = 0; j < actions.length; j++) {
         var simOpp = simulateAction(board, reserves, turnColor, actions[j]);
-        var valOpp = alphabeta(simOpp.board, simOpp.reserves, depth - 1, alpha, beta, true, aiColor, stateOpt);
+        var valOpp = alphabeta(simOpp.board, simOpp.reserves, depth - 1, alpha, beta, true, aiColor, stateOpt, level);
         if (valOpp < bestMin) bestMin = valOpp;
         if (valOpp < beta) beta = valOpp;
         if (beta <= alpha) break;
@@ -151,20 +155,32 @@
     }
   }
 
-  function chooseAction(state) {
+  function chooseAction(state, level) {
+    var tier = level || "tactician";
     var aiColor = state.turn;
     var actions = listActions(state.board, state.reserves, aiColor, state);
     if (actions.length === 0) return null;
 
     var bestAction = actions[0];
     var bestScore = -Infinity;
-    var depth = actions.length > 26 ? 1 : 2;
+    var depth = 2;
+    var noise = 4;
+
+    if (tier === "apprentice") {
+      depth = actions.length > 22 ? 0 : 1;
+      noise = 65;
+    } else if (tier === "grandmaster") {
+      depth = actions.length <= 16 ? 3 : 2;
+      noise = 0;
+    } else {
+      depth = actions.length > 26 ? 1 : 2;
+      noise = 4;
+    }
 
     for (var i = 0; i < actions.length; i++) {
       var sim = simulateAction(state.board, state.reserves, aiColor, actions[i]);
-      var score = alphabeta(sim.board, sim.reserves, depth, -Infinity, Infinity, false, aiColor, state);
-      // Slight tie-breaker randomness so AI doesn't play identically every time
-      score += (Math.random() - 0.5) * 4;
+      var score = alphabeta(sim.board, sim.reserves, depth, -Infinity, Infinity, false, aiColor, state, tier);
+      if (noise > 0) score += (Math.random() - 0.5) * noise;
       if (score > bestScore) {
         bestScore = score;
         bestAction = actions[i];
@@ -226,7 +242,8 @@
     }
   }
 
-  function chooseSecretSwap(state, color) {
+  function chooseSecretSwap(state, color, level) {
+    if (level === "apprentice" && Math.random() < 0.4) return false;
     var pool = state.unplaced[color];
     var offers = state.swapOffers ? state.swapOffers[color] : [];
     if (!pool || !offers || offers.length === 0) return false;

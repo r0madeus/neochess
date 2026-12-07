@@ -25,8 +25,13 @@
         <nav class="menu-modes" aria-label="Game Modes">
           <button type="button" class="menu-btn menu-btn-primary" id="menuPlayAiBtn">
             <span class="menu-btn-title" id="menuPlayAiLabel">Yapay Zekaya Karşı Oyna</span>
-            <span class="menu-btn-tag mono">VS AI</span>
+            <span class="menu-btn-tag mono" id="menuPlayAiTag">VS AI</span>
           </button>
+          <div class="seg-group" id="menuAiTierRow" role="group" aria-label="AI Tier">
+            <button type="button" class="seg-btn" id="aiApprenticeBtn">Çırak</button>
+            <button type="button" class="seg-btn active" id="aiTacticianBtn">Taktisyen</button>
+            <button type="button" class="seg-btn" id="aiGrandmasterBtn">Büyükusta</button>
+          </div>
           <button type="button" class="menu-btn" id="menuDailyBtn">
             <span class="menu-btn-title" id="menuDailyLabel">Günün Maçı</span>
             <span class="menu-btn-tag mono" id="menuDailySeedTag">DAILY</span>
@@ -39,6 +44,14 @@
             <span class="menu-btn-title" id="menuOnlineLabel">Online PvP Oda</span>
             <span class="menu-btn-tag mono">P2P</span>
           </button>
+          <div class="menu-clock-row">
+            <span class="kicker" id="menuClockLabel">Zaman Temposu</span>
+            <div class="seg-group seg-group-compact" id="menuClockRow" role="group" aria-label="Time Control">
+              <button type="button" class="seg-btn active" id="clockOffBtn">Süresiz</button>
+              <button type="button" class="seg-btn" id="clock3p2Btn">3+2</button>
+              <button type="button" class="seg-btn" id="clock5Btn">5 dk</button>
+            </div>
+          </div>
         </nav>
 
         <footer class="menu-footer">
@@ -153,6 +166,7 @@
               <span class="strip-meta mono" id="topReserveSlots"></span>
             </div>
             <div class="strip-captured" id="topCaptured"></div>
+            <span class="clock-pill mono hidden" id="topClock">03:00</span>
           </div>
 
           <div class="board-frame" id="boardFrame">
@@ -180,11 +194,19 @@
               </div>
             </div>
 
+            <div class="overlay hidden" id="curtainOverlay">
+              <div class="overlay-card curtain-card">
+                <p class="kicker mono" id="curtainTitle">ORDULAR AÇILDI</p>
+                <p class="muted-text small" id="curtainSubtitle"></p>
+              </div>
+            </div>
+
             <div class="overlay hidden" id="gameOverOverlay">
               <div class="overlay-card">
                 <p class="kicker mono" id="gameOverKicker">MAÇ BİTTİ</p>
                 <h2 id="gameOverTitle"></h2>
                 <p class="muted-text mono" id="gameOverMeta"></p>
+                <p class="gameover-summary mono hidden" id="gameOverSummary"></p>
                 <div class="setup-actions">
                   <button type="button" class="btn-primary" id="rematchSameBtn">Aynı Desteyle Rövanş</button>
                   <button type="button" class="btn-secondary" id="rematchNewBtn">Yeni Deste</button>
@@ -234,6 +256,7 @@
             </div>
             <div class="strip-captured" id="bottomCaptured"></div>
             <div class="strip-actions">
+              <span class="clock-pill mono hidden" id="bottomClock">03:00</span>
               <button type="button" class="btn-ghost compact-btn" id="threatBtn">Tehdit: KAPALI</button>
               <button type="button" class="btn-ghost compact-btn" id="flipBtn">Çevir</button>
             </div>
@@ -330,8 +353,12 @@
           </div>
         </div>
         <div class="stats-grid mono" id="statsGrid"></div>
+        <h3 class="kicker" id="badgesTitle">TAKTİK ROZETLER</h3>
+        <div class="badges-grid" id="badgesGrid"></div>
       </div>
     </div>
+
+    <div class="toast-banner hidden" id="toastBanner" role="status" aria-live="polite"></div>
 
     <div class="modal-backdrop hidden" id="logModal" role="dialog" aria-modal="true">
       <div class="modal-card modal-card-wide">

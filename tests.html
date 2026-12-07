@@ -318,8 +318,20 @@
         assert(hSw1 !== hSw2, "Commit-Reveal hash binds secret swap into cryptographic commitment");
 
         var mAiSw = E.createMatch(506);
-        AI.chooseSecretSwap(mAiSw, "b");
+        AI.chooseSecretSwap(mAiSw, "b", "grandmaster");
         assert(mAiSw.unplaced.b.length === 8 && mAiSw.unplaced.b.indexOf("K") !== -1, "AI secret swap preserves 8-piece deck with King");
+
+        // 20. 3-tier AI & Blitz timeout outcome
+        var mTier = E.createMatch(507);
+        E.autoFillSetup(mTier, "w", 1);
+        E.confirmSetup(mTier, "w");
+        AI.setupBlindArmy(mTier, "b");
+        E.confirmSetup(mTier, "b");
+        mTier.turn = "b";
+        var actAppr = AI.chooseAction(mTier, "apprentice");
+        var actGm = AI.chooseAction(mTier, "grandmaster");
+        assert(Boolean(actAppr && actGm), "Both apprentice and grandmaster AI tiers choose legal actions");
+        assert(E.timeoutMatch(mTier, "b") && mTier.phase === "over" && mTier.winner === "w" && mTier.endReason === "timeout", "timeoutMatch ends game cleanly with winner");
 
         document.getElementById("results").textContent =
           "SUMMARY: " + passed + " passed, " + failed + " failed\n" + logs.join("\n");

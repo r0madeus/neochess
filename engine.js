@@ -911,6 +911,14 @@
     return true;
   }
 
+  function timeoutMatch(state, loserColor) {
+    if (!state || state.phase !== "play") return false;
+    state.phase = "over";
+    state.winner = loserColor === WHITE ? BLACK : WHITE;
+    state.endReason = "timeout";
+    return true;
+  }
+
   global.NeoChessEngine = {
     ROWS: ROWS,
     COLS: COLS,
@@ -948,6 +956,7 @@
     getLegalBoardMoves: getLegalBoardMoves,
     getLegalDeploys: getLegalDeploys,
     executeBoardMove: executeBoardMove,
-    executeDeploy: executeDeploy
+    executeDeploy: executeDeploy,
+    timeoutMatch: timeoutMatch
   };
 })(window);
