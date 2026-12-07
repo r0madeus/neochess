@@ -514,8 +514,15 @@ button:disabled {
 .game-bar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
+}
+
+.game-bar .compact-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .phase-pill {
@@ -1160,6 +1167,18 @@ button:disabled {
   padding: 14px;
 }
 
+.overlay.overlay-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  padding: 14px;
+}
+
+.overlay.overlay-fullscreen .overlay-card {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+
 .overlay-card {
   width: 100%;
   max-width: 360px;
@@ -1659,5 +1678,28 @@ button:disabled {
 
   .hint-line {
     display: none;
+  }
+}
+
+@media (max-width: 440px) {
+  .game-bar,
+  .sub-topbar {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+
+  .game-bar-left,
+  .game-bar-right {
+    gap: 4px;
+  }
+
+  .phase-pill {
+    font-size: 9.5px;
+    padding: 2px 5px;
+  }
+
+  .sub-topbar-title {
+    font-size: 13px;
+    letter-spacing: 0.06em;
   }
 }
